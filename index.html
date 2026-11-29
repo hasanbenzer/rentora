@@ -514,7 +514,17 @@
           <button class="rep-card-btn active" data-rep="breakeven_roi" onclick="selectReportCard('breakeven_roi')">
             <i class="ph-fill ph-scales text-indigo"></i>
             <strong>Başa Baş & Amortisman</strong>
-            <span>TL / USD / EUR / Altın (gr)</span>
+            <span>Genel Portföy Altın / Dolar</span>
+          </button>
+          <button class="rep-card-btn" data-rep="property_amort_monthly" onclick="selectReportCard('property_amort_monthly')">
+            <i class="ph-fill ph-coins text-amber"></i>
+            <strong>Mülk Aylık Amortisman</strong>
+            <span>Ay ay ödeme kuruyla detay</span>
+          </button>
+          <button class="rep-card-btn" data-rep="tenant_full_history" onclick="selectReportCard('tenant_full_history')">
+            <i class="ph-fill ph-identification-card text-sky"></i>
+            <strong>Kiracı Sicil Dökümü</strong>
+            <span>Giriş tarihinden bugüne</span>
           </button>
           <button class="rep-card-btn" data-rep="monthly_collection" onclick="selectReportCard('monthly_collection')">
             <i class="ph-fill ph-check-square-offset text-sky"></i>
@@ -526,41 +536,34 @@
             <strong>Geciken Kiralar</strong>
             <span>Kalan borç listesi</span>
           </button>
-          <button class="rep-card-btn" data-rep="property_based" onclick="selectReportCard('property_based')">
-            <i class="ph-fill ph-buildings text-indigo"></i>
-            <strong>Mülk Getirileri</strong>
-            <span>Mülk bazlı yıllık toplam</span>
-          </button>
           <button class="rep-card-btn" data-rep="rent_increase" onclick="selectReportCard('rent_increase')">
             <i class="ph-fill ph-trend-up text-sky"></i>
             <strong>Zam & Sözleşme</strong>
             <span>Artış tarihi gelenler</span>
-          </button>
-          <button class="rep-card-btn" data-rep="yearly_income" onclick="selectReportCard('yearly_income')">
-            <i class="ph-fill ph-calendar text-indigo"></i>
-            <strong>12 Aylık Gelir</strong>
-            <span>Ay ay yıllık tablo</span>
           </button>
         </div>
 
         <!-- Hidden select synced for compatibility -->
         <select id="reportTypeSelect" style="display:none;" onchange="renderActiveReport()">
           <option value="breakeven_roi" selected>1. Edinim Maliyeti & Başa Baş (Amortisman) Raporu</option>
-          <option value="monthly_collection">2. Aylık Kira Tahsilat Raporu</option>
-          <option value="overdue_report">3. Gecikmiş Kira & Alacak Raporu</option>
-          <option value="property_based">4. Gayrimenkul Bazlı Kira Getiri Raporu</option>
-          <option value="rent_increase">5. Kira Artış & Sözleşme Yenileme Raporu</option>
-          <option value="yearly_income">6. Yıllık 12 Ay Kira Gelir Raporu</option>
-          <option value="deposit_report">7. Depozito Emanet & Doluluk Raporu</option>
-          <option value="tenant_based">8. Kiracı Sicil & Ödeme Raporu</option>
-          <option value="vacant_properties">9. Boş Gayrimenkul Raporu</option>
-          <option value="income_expense">10. Nakit Akış Raporu</option>
+          <option value="property_amort_monthly">2. Mülk Bazında Ödenen Kiralara Göre Aylık Amortisman Detay Raporu</option>
+          <option value="tenant_full_history">3. Kiracı Giriş Tarihinden İtibaren Tam Sicil & Ödeme Dökümü</option>
+          <option value="monthly_collection">4. Aylık Kira Tahsilat Raporu</option>
+          <option value="overdue_report">5. Gecikmiş Kira & Alacak Raporu</option>
+          <option value="property_based">6. Gayrimenkul Bazlı Kira Getiri Raporu</option>
+          <option value="rent_increase">7. Kira Artış & Sözleşme Yenileme Raporu</option>
+          <option value="yearly_income">8. Yıllık 12 Ay Kira Gelir Raporu</option>
+          <option value="deposit_report">9. Depozito Emanet & Doluluk Raporu</option>
+          <option value="tenant_based">10. Kiracı Sicil & Ödeme Raporu</option>
+          <option value="vacant_properties">11. Boş Gayrimenkul Raporu</option>
+          <option value="income_expense">12. Nakit Akış Raporu</option>
         </select>
 
         <!-- Dynamic Visual Chart + Table Output for Selected Report -->
         <div class="panel-card">
           <div id="reportVisualChartArea" class="report-visual-chart"></div>
           <div id="reportOutputContainer" class="report-output-box"></div>
+          <div id="reportPropertyMonthlyAmortBox" style="margin-top:14px;"></div>
         </div>
 
         <!-- Built-in TÜFE Rent Increase Calculator right inside Reports/Zam Tab -->
@@ -748,7 +751,7 @@
 
             <div id="inAppUpdateStatusBox" class="compact-row" style="margin-bottom:10px;">
               <div>
-                <strong style="font-size:0.84rem; display:block;" id="updateCheckTitle">Güncel Sürüm Kullanılıyor (v1.3.2)</strong>
+                <strong style="font-size:0.84rem; display:block;" id="updateCheckTitle">Güncel Sürüm Kullanılıyor (v1.3.3)</strong>
                 <span style="font-size:0.73rem; color:var(--text-muted);" id="updateCheckDesc">Son denetim: Bugün • Tüm gayrimenkul ve tahsilat verileriniz güvende.</span>
               </div>
               <button type="button" class="btn-primary-sm" onclick="checkAndApplyInAppUpdate()">
@@ -1603,25 +1606,40 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL 11: GEÇMİŞ YILLAR KİRA BEDELLERİ & TAHSİLAT CETVELİ ==================== -->
+  <!-- ==================== MODAL 11: KİRA DÖNEMİ BAZLI (SÖZLEŞME GİRİŞ TARİHİNE GÖRE) GEÇMİŞ KİRA & TAHSİLAT CETVELİ ==================== -->
   <div class="modal-backdrop no-print" id="historicalRentsModal">
     <div class="modal-sheet modal-sheet-lg">
       <div class="modal-header">
-        <h3>📅 Geçmiş Yıllar Kira Tutarları & Tahsilat Cetveli</h3>
+        <h3>📅 Kira Dönemi Bazlı Geçmiş Kiralar & Tahsilat Cetveli</h3>
         <button class="modal-close" onclick="closeModal('historicalRentsModal')"><i class="ph-bold ph-x"></i></button>
       </div>
       <div class="modal-body">
-        <div class="form-group" style="margin-bottom:10px;">
-          <label>Gayrimenkul Seçin</label>
-          <select id="histRentPropertySelect" class="form-control" onchange="renderHistoricalRentsModalBody()"></select>
+        <div class="form-row-2" style="margin-bottom:10px;">
+          <div class="form-group">
+            <label>1. Gayrimenkul Seçin</label>
+            <select id="histRentPropertySelect" class="form-control" onchange="renderHistoricalRentsModalBody()"></select>
+          </div>
+          <div class="form-group">
+            <label>2. Kiracı Giriş / İlk Sözleşme Başlangıç Tarihi *</label>
+            <input type="date" id="histAnchorStartDateInput" class="form-control" onchange="onHistoricalAnchorDateChange()" title="Örn: 15.07.2023 girdiğinizde kira dönemleri 15.07.2023 - 15.07.2024 olarak 12'şer aylık oluşturulur" />
+          </div>
+        </div>
+
+        <div class="form-row-2" style="margin-bottom:10px;">
+          <button type="button" class="btn-outline-full" style="height:36px; font-size:0.76rem;" onclick="openTenantFullHistoryFromHistModal()">
+            <i class="ph-bold ph-identification-card"></i> 📜 Kiracı Girişten Bugüne Sicil Dökümü
+          </button>
+          <button type="button" class="btn-outline-full" style="height:36px; font-size:0.76rem;" onclick="openPropertyAmortizationDetailFromHistModal()">
+            <i class="ph-bold ph-coins"></i> ⚖️ Mülk Aylık Amortisman Detay Raporu
+          </button>
         </div>
 
         <div class="panel-card" style="margin-bottom:12px; padding:12px 14px;">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
             <div>
-              <strong style="font-size:0.86rem; display:block;">1. Yıl Bazlı Geçmiş Kira Bedelleri (2018 – 2026)</strong>
+              <strong style="font-size:0.86rem; display:block;" id="histPeriodsSectionTitle">Kira Dönemi Bazlı Kira Tutarları (Giriş Tarihinden İtibaren 12'şer Aylık Zam Dönemleri)</strong>
               <span style="font-size:0.73rem; color:var(--text-muted);">
-                Her yılın aylık kira tutarını yazıp <strong>"Yılı Ödendi Kaydet"</strong> veya <strong>"Tahakkuk Güncelle"</strong>ye dokunun. Ödenen her ay kendi tarihindeki Altın ve Dolar kuruna çevrilerek amortismana eklenir.
+                Örn: Kiracı <strong>15.07.2023</strong>'te girdiyse 1. Dönem <strong>15.07.2023 – 15.07.2024</strong> (12 Ay), 2. Dönem <strong>15.07.2024 – 15.07.2025</strong> olarak hesaplanır. Kaydedilen her ay kendi ödeme tarihindeki Altın ve Dolar kuruna çevrilerek amortismana eklenir.
               </span>
             </div>
           </div>
