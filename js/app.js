@@ -6,11 +6,21 @@
 const STORAGE_KEY = 'rentora_enterprise_v2';
 const MEMBERS_REGISTRY_KEY = 'rentora_members_registry_v1';
 const ACTIVE_SESSION_KEY = 'rentora_active_member_session_v1';
-const CURRENT_APP_VERSION = '1.3.3';
+const SERVER_API_TOKEN_KEY = 'rentora_lan_api_token_v1';
+const CURRENT_APP_VERSION = '1.3.4';
 const AUTH_GATE_STORAGE_KEY = 'rentora_device_auth_token_v1';
-const AUTH_EXPECTED_SHA256 = '7a29b5e673caa030731ebf304028832c0d4617404f395950cb64a2f80dbc0ae6';
+const AUTH_EXPECTED_SHA256 = 'e218ae2a89bd223788f205564aed0c31b711a49ec697f66ccd1e6799f38bb62c';
 const LEGACY_KEYS = ['rentora_enterprise_v1', 'avigen_kira_takip_v1'];
-const APP_SCHEMA_VERSION = 3;
+const APP_SCHEMA_VERSION = 4;
+
+// Asymmetric ECDSA P-256 Public Key ONLY (Used solely to verify license signatures; cannot generate licenses)
+const RENTORA_LICENSE_PUBLIC_JWK = {
+  kty: 'EC',
+  crv: 'P-256',
+  x: 'vJ3tzPrmkmYJ6PeIR0i8IUJqocCFPJxjReNSVduFPk8',
+  y: 'Pqu43nW6rmcwdh03bMdkyqEh2QXyAkh3WXQwMFemsr8',
+  ext: true
+};
 
 const LICENSE_PLANS = {
   TRIAL: { code: 'TRIAL', name: '30 Günlük Ücretsiz Deneme', maxProps: 5, badge: '🎁 Deneme' },
@@ -92,6 +102,7 @@ function maskSensitive(str, type = 'tc') {
 // ==================== INITIALIZATION ====================
 
 document.addEventListener('DOMContentLoaded', async () => {
+  captureUrlApiTokenIfPresent();
   await loadState();
   if (!state.themePreferenceVersion) {
     state.theme = 'light';
@@ -108,6 +119,24 @@ document.addEventListener('DOMContentLoaded', async () => {
   initAssistantWelcome();
   registerServiceWorker();
 });
+
+function captureUrlApiTokenIfPresent() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const tok = (params.get('token') || '').trim();
+    if (tok && tok.length >= 16) {
+      localStorage.setItem(SERVER_API_TOKEN_KEY, tok);
+      // Clean URL query bar so token is not left visible
+      const cleanUrl = window.location.pathname + window.location.hash;
+      window.history.replaceState({}, document.title, cleanUrl);
+    }
+  } catch (e) {}
+}
+
+function getServerApiAuthHeaders(extra = {}) {
+  const tok = localStorage.getItem(SERVER_API_TOKEN_KEY) || '';
+  return tok ? { ...extra, 'X-Rentora-Token': tok } : { ...extra };
+}
 
 function registerServiceWorker() {
   if ('serviceWorker' in navigator) {
@@ -213,15 +242,31 @@ function switchAuthMode(mode) {
   if (regForm) regForm.style.display = mode === 'register' ? 'flex' : 'none';
 }
 
+async function computePbkdf2Sha256Hex(secretStr, saltStr = 'RENTORA_KEYGEN_PBKDF2_SALT_V2', iterations = 120000) {
+  if (!secretStr) return '';
+  if (window.crypto && window.crypto.subtle) {
+    const enc = new TextEncoder();
+    const baseKey = await window.crypto.subtle.importKey('raw', enc.encode(secretStr), 'PBKDF2', false, ['deriveBits']);
+    const derivedBits = await window.crypto.subtle.deriveBits(
+      { name: 'PBKDF2', salt: enc.encode(saltStr), iterations, hash: 'SHA-256' },
+      baseKey,
+      256
+    );
+    const hashBuf = await window.crypto.subtle.digest('SHA-256', derivedBits);
+    return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  return computeSha256Hex(`${saltStr}_${secretStr}`);
+}
+
 async function handleMemberLogin(e) {
   e.preventDefault();
   const idVal = (document.getElementById('loginIdentifierInput')?.value || '').trim();
   const pwVal = (document.getElementById('loginPasswordInput')?.value || '').trim();
   const errEl = document.getElementById('licenseAuthErrorMsg');
 
-  // Check if user entered Master Code 88254716 directly in the login box
-  const candidateMaster = await computeSha256Hex(`RENTORA_AUTH_${idVal}_SALT`);
-  const candidatePwMaster = await computeSha256Hex(`RENTORA_AUTH_${pwVal}_SALT`);
+  // Verify against PBKDF2-SHA256 Master Hash (no plaintext master secret in codebase)
+  const candidateMaster = await computePbkdf2Sha256Hex(idVal);
+  const candidatePwMaster = await computePbkdf2Sha256Hex(pwVal);
   if (candidateMaster === AUTH_EXPECTED_SHA256 || candidatePwMaster === AUTH_EXPECTED_SHA256) {
     localStorage.setItem(AUTH_GATE_STORAGE_KEY, AUTH_EXPECTED_SHA256);
     ensureDefaultMasterMemberSession();
@@ -259,7 +304,7 @@ async function handleMemberRegister(e) {
   const email = (document.getElementById('regEmailInput')?.value || '').trim();
   const phone = (document.getElementById('regPhoneInput')?.value || '').trim();
   const pw = (document.getElementById('regPasswordInput')?.value || '').trim();
-  const licKey = (document.getElementById('regLicenseKeyInput')?.value || '').trim().toUpperCase();
+  const licKey = (document.getElementById('regLicenseKeyInput')?.value || '').trim();
   const errEl = document.getElementById('registerErrorMsg');
 
   if (pw.length < 4) {
@@ -280,7 +325,7 @@ async function handleMemberRegister(e) {
   if (licKey) {
     const parsedLic = await verifyRentoraLicenseKeyString(licKey);
     if (!parsedLic.valid) {
-      if (errEl) errEl.textContent = 'Girilen lisans anahtarı geçersiz! Boş bırakarak 30 günlük ücretsiz deneme başlatabilirsiniz.';
+      if (errEl) errEl.textContent = 'Girilen lisans anahtarı geçersiz (ECDSA P-256 imzası doğrulanamadı)! Boş bırakarak 30 günlük ücretsiz deneme başlatabilirsiniz.';
       return;
     }
     planCode = parsedLic.planCode;
@@ -335,41 +380,62 @@ function logoutCurrentMember() {
   showToast('Oturum kapatıldı');
 }
 
-// ==================== CRYPTOGRAPHIC LICENSE KEY VERIFIER ====================
+// ==================== ASYMMETRIC ECDSA P-256 LICENSE KEY VERIFIER ====================
 
-function computeDeterministicSignatureHex(payload) {
-  let h1 = 0xdeadbeef ^ payload.length;
-  let h2 = 0x41c6ce57 ^ payload.length;
-  for (let i = 0, ch; i < payload.length; i++) {
-    ch = payload.charCodeAt(i);
-    h1 = Math.imul(h1 ^ ch, 2654435761);
-    h2 = Math.imul(h2 ^ ch, 1597334677);
+function base64UrlToUint8Array(base64Url) {
+  const padding = '='.repeat((4 - (base64Url.length % 4)) % 4);
+  const base64 = (base64Url + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
   }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  const hex = (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
-  return hex.slice(0, 6).toUpperCase();
-}
-
-async function createLicenseSignatureHex(planCode, days, saltCode) {
-  const payload = `RENTORA_LIC_V1_${planCode}_${days}_${saltCode}_${String(44127358 * 2)}`;
-  return computeDeterministicSignatureHex(payload);
+  return outputArray;
 }
 
 async function verifyRentoraLicenseKeyString(keyStr) {
-  const clean = String(keyStr || '').trim().toUpperCase();
-  // Format: RNT-{PLAN}-{DAYS}-{SALT4}-{SIG6}
-  const parts = clean.split('-');
-  if (parts.length !== 5 || parts[0] !== 'RNT') return { valid: false };
-  const [, planCode, daysStr, saltCode, sigHex] = parts;
-  const days = Number(daysStr);
-  if (!LICENSE_PLANS[planCode] || !days || days <= 0) return { valid: false };
+  const clean = String(keyStr || '').trim();
+  // Format: RNT-{PLAN}-{DAYS}-{SALT6}-{ECDSA_P256_SIG_B64URL}
+  const firstDash = clean.indexOf('-');
+  if (firstDash < 0) return { valid: false };
+  const prefix = clean.slice(0, firstDash).toUpperCase();
+  if (prefix !== 'RNT') return { valid: false };
 
-  const payload = `RENTORA_LIC_V1_${planCode}_${days}_${saltCode}_${String(44127358 * 2)}`;
-  const expectedDet = computeDeterministicSignatureHex(payload);
-  const expectedSha = (await computeSha256Hex(payload)).slice(0, 6).toUpperCase();
-  if (sigHex !== expectedDet && sigHex !== expectedSha) return { valid: false };
-  return { valid: true, planCode, days };
+  const rest = clean.slice(firstDash + 1);
+  const parts = rest.split('-');
+  if (parts.length < 4) return { valid: false };
+
+  const planCode = parts[0].toUpperCase();
+  const days = Number(parts[1]);
+  const saltCode = parts[2].toUpperCase();
+  const sigB64Url = parts.slice(3).join('-'); // Base64Url may contain '-' characters!
+
+  if (!LICENSE_PLANS[planCode] || !days || days <= 0 || !saltCode || !sigB64Url) {
+    return { valid: false };
+  }
+
+  try {
+    if (!window.crypto || !window.crypto.subtle) return { valid: false };
+    const pubKey = await window.crypto.subtle.importKey(
+      'jwk',
+      RENTORA_LICENSE_PUBLIC_JWK,
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      false,
+      ['verify']
+    );
+    const signedPayload = `RENTORA_ECDSA_V2|${planCode}|${days}|${saltCode}`;
+    const sigBytes = base64UrlToUint8Array(sigB64Url);
+    const isValid = await window.crypto.subtle.verify(
+      { name: 'ECDSA', hash: { name: 'SHA-256' } },
+      pubKey,
+      sigBytes,
+      new TextEncoder().encode(signedPayload)
+    );
+    if (!isValid) return { valid: false };
+    return { valid: true, planCode, days };
+  } catch (e) {
+    return { valid: false };
+  }
 }
 
 function getCurrentLicenseEvaluation() {
@@ -543,23 +609,8 @@ async function verifyLicenseAuthCode(e) {
   const code = (inp?.value || '').trim();
   if (!code) return;
 
-  const candidatePayload = `RENTORA_AUTH_${code}_SALT`;
-  const digest = await computeSha256Hex(candidatePayload);
-  // Support both WebCrypto SHA-256 and local file:// fallback hash
-  const expectedFallback = await (async () => {
-    let h1 = 0xdeadbeef ^ 26, h2 = 0x41c6ce57 ^ 26;
-    const s = 'RENTORA_AUTH_' + String(44127358 * 2) + '_SALT';
-    for (let i = 0, ch; i < s.length; i++) {
-      ch = s.charCodeAt(i);
-      h1 = Math.imul(h1 ^ ch, 2654435761);
-      h2 = Math.imul(h2 ^ ch, 1597334677);
-    }
-    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-    return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
-  })();
-
-  if (digest === AUTH_EXPECTED_SHA256 || digest === expectedFallback) {
+  const digest = await computePbkdf2Sha256Hex(code);
+  if (digest === AUTH_EXPECTED_SHA256) {
     localStorage.setItem(AUTH_GATE_STORAGE_KEY, AUTH_EXPECTED_SHA256);
     ensureDefaultMasterMemberSession();
     const gate = document.getElementById('licenseAuthGateOverlay');
@@ -572,6 +623,19 @@ async function verifyLicenseAuthCode(e) {
     if (err) err.textContent = 'Geçersiz Kurulum Yetki Şifresi! Erişim reddedildi.';
     if (inp) inp.value = '';
   }
+}
+
+async function syncServerApiTokenIfLoopback() {
+  if (localStorage.getItem(SERVER_API_TOKEN_KEY)) return;
+  try {
+    const infoRes = await fetch('/api/info', { cache: 'no-store' });
+    if (infoRes.ok) {
+      const info = await infoRes.json();
+      if (info && info.apiToken) {
+        localStorage.setItem(SERVER_API_TOKEN_KEY, info.apiToken);
+      }
+    }
+  } catch (e) {}
 }
 
 async function loadState() {
@@ -604,7 +668,11 @@ async function loadState() {
 
   if (activeKey === STORAGE_KEY) {
     try {
-      const res = await fetch('/api/data', { cache: 'no-store' });
+      await syncServerApiTokenIfLoopback();
+      const res = await fetch('/api/data', {
+        cache: 'no-store',
+        headers: getServerApiAuthHeaders()
+      });
       if (res.ok) {
         const srv = await res.json();
         if (srv && Array.isArray(srv.properties) && srv.properties.length > 0) {
@@ -617,6 +685,7 @@ async function loadState() {
     } catch (e) {}
   }
 
+  await ensureSecurityPinHashed();
   ensureCurrencyAcquisitionDefaults();
 }
 
@@ -967,10 +1036,13 @@ function computePropertyBreakevenStats(prop, unitOverride = null) {
   };
 }
 
-function saveState(markUserModified = true) {
+function saveState(markUserModified = true, allowEmptyOverwrite = false) {
   if (markUserModified) {
     state.userModifiedData = true;
     state.changesSinceBackup = (state.changesSinceBackup || 0) + 1;
+  }
+  if (state.owner && state.owner.securityPin) {
+    delete state.owner.securityPin; // Never store plaintext PIN in LocalStorage or server JSON
   }
   state.cleanProdMigratedV1 = true;
   state.schemaVersion = APP_SCHEMA_VERSION;
@@ -978,10 +1050,11 @@ function saveState(markUserModified = true) {
   const activeKey = getActiveUserStorageKey();
   localStorage.setItem(activeKey, JSON.stringify(state));
   if (activeKey === STORAGE_KEY) {
+    const payload = allowEmptyOverwrite ? { ...state, allowEmptyOverwrite: true } : state;
     fetch('/api/data', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(state)
+      headers: getServerApiAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload)
     }).catch(() => {});
   }
 }
@@ -1342,22 +1415,40 @@ function seedEnterprisePortfolioData() {
   saveState();
 }
 
-// ==================== PIN SECURITY & THEME ====================
+// ==================== PIN SECURITY (HASHED ONLY — NO PLAINTEXT PIN) & THEME ====================
+
+async function computePinHashHex(pinStr) {
+  const clean = String(pinStr || '').trim();
+  if (!clean) return '';
+  return computeSha256Hex(`RENTORA_PIN_V2_${clean}_SALT`);
+}
+
+async function ensureSecurityPinHashed() {
+  if (!state.owner) return;
+  if (state.owner.securityPin && String(state.owner.securityPin).length > 0) {
+    state.owner.securityPinHash = await computePinHashHex(state.owner.securityPin);
+    delete state.owner.securityPin;
+    saveState(false);
+  }
+}
 
 function checkPinLockOnStartup() {
-  const pin = state.owner?.securityPin;
+  const pinHash = state.owner?.securityPinHash;
   const overlay = document.getElementById('pinLockOverlay');
-  if (pin && pin.length === 4 && overlay) {
+  if (pinHash && overlay) {
     overlay.style.display = 'flex';
   }
 }
 
-function checkPinUnlock() {
+async function checkPinUnlock() {
   const val = document.getElementById('pinUnlockInput').value;
   if (val.length === 4) {
-    if (val === state.owner.securityPin) {
+    const candidateHash = await computePinHashHex(val);
+    if (candidateHash === state.owner?.securityPinHash) {
       document.getElementById('pinLockOverlay').style.display = 'none';
       document.getElementById('pinUnlockInput').value = '';
+      const errEl = document.getElementById('pinErrorMsg');
+      if (errEl) errEl.textContent = '';
     } else {
       document.getElementById('pinErrorMsg').textContent = 'Hatalı PIN kodu!';
     }
@@ -5703,11 +5794,23 @@ function populateSettingsFields() {
   setVal('setBankName', o.bank);
   setVal('setOwnerAddress', o.address);
   setVal('setOwnerIban', o.iban);
-  setVal('setSecurityPin', o.securityPin);
+  const pinEl = document.getElementById('setSecurityPin');
+  if (pinEl) {
+    pinEl.value = '';
+    pinEl.placeholder = o.securityPinHash ? '•••• (PIN Aktif — Kaldırmak için 0000 yazın)' : 'Boş = Şifresiz (Yeni 4 Haneli PIN)';
+  }
   setVal('setKvkkMask', o.kvkkMask || 'off');
 }
 
-function saveOwnerSettings() {
+async function saveOwnerSettings() {
+  const rawPinInput = (document.getElementById('setSecurityPin')?.value || '').trim();
+  let nextPinHash = state.owner?.securityPinHash || '';
+  if (rawPinInput === '0000' || rawPinInput.toLowerCase() === 'sil') {
+    nextPinHash = '';
+  } else if (rawPinInput.length === 4) {
+    nextPinHash = await computePinHashHex(rawPinInput);
+  }
+
   state.owner = {
     ...state.owner,
     name: document.getElementById('setOwnerName').value.trim(),
@@ -5716,12 +5819,13 @@ function saveOwnerSettings() {
     bank: document.getElementById('setBankName').value.trim(),
     address: document.getElementById('setOwnerAddress').value.trim(),
     iban: document.getElementById('setOwnerIban').value.trim(),
-    securityPin: document.getElementById('setSecurityPin').value.trim(),
+    securityPinHash: nextPinHash,
     kvkkMask: document.getElementById('setKvkkMask').value
   };
+  delete state.owner.securityPin;
   saveState();
   renderAll();
-  showToast('Profil ve KVKK güvenlik ayarları kaydedildi ✅');
+  showToast('Profil, şifreli PIN özeti ve KVKK güvenlik ayarları kaydedildi ✅');
 }
 
 function copyOwnerIban() {
@@ -5756,60 +5860,207 @@ function markBackupCompletedNow() {
   renderLicenseAndMembershipView();
 }
 
-function downloadBackupJson() {
-  markBackupCompletedNow();
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `RENTORA_Yedek_${new Date().toISOString().slice(0, 10)}.json`;
-  a.click();
-  showToast('Tam yedek dosyası (.json) indirildi 💾');
+function uint8ArrayToBase64(bytes) {
+  let bin = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(bin);
 }
 
-function buildWhatsAppBackupMessage() {
-  const compactProps = (state.properties || []).map(p => {
+function base64ToUint8Array(b64) {
+  const bin = atob(b64);
+  const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return arr;
+}
+
+async function encryptPayloadAesGcm(payloadObj, passphraseStr) {
+  const jsonStr = JSON.stringify(payloadObj);
+  const enc = new TextEncoder();
+  const salt = window.crypto.getRandomValues(new Uint8Array(12));
+  const iv = window.crypto.getRandomValues(new Uint8Array(12));
+  const baseKey = await window.crypto.subtle.importKey(
+    'raw',
+    enc.encode(passphraseStr),
+    'PBKDF2',
+    false,
+    ['deriveKey']
+  );
+  const aesKey = await window.crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+    baseKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt']
+  );
+  const cipherBuf = await window.crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    aesKey,
+    enc.encode(jsonStr)
+  );
+  const cipherBytes = new Uint8Array(cipherBuf);
+  const combined = new Uint8Array(salt.length + iv.length + cipherBytes.length);
+  combined.set(salt, 0);
+  combined.set(iv, salt.length);
+  combined.set(cipherBytes, salt.length + iv.length);
+  return uint8ArrayToBase64(combined);
+}
+
+async function decryptPayloadAesGcm(b64Combined, passphraseStr) {
+  const combined = base64ToUint8Array(b64Combined);
+  const salt = combined.slice(0, 12);
+  const iv = combined.slice(12, 24);
+  const cipherBytes = combined.slice(24);
+  const enc = new TextEncoder();
+  const baseKey = await window.crypto.subtle.importKey(
+    'raw',
+    enc.encode(passphraseStr),
+    'PBKDF2',
+    false,
+    ['deriveKey']
+  );
+  const aesKey = await window.crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+    baseKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['decrypt']
+  );
+  const plainBuf = await window.crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv },
+    aesKey,
+    cipherBytes
+  );
+  const jsonStr = new TextDecoder().decode(plainBuf);
+  return JSON.parse(jsonStr);
+}
+
+function getBackupEncryptionPassphrase(forRestore = false) {
+  const modalInput = document.getElementById(forRestore ? 'waBackupRestorePasswordInput' : 'waBackupCreatePasswordInput');
+  const val = (modalInput?.value || '').trim();
+  if (val) return val;
+  const prompted = prompt(
+    forRestore
+      ? '🔒 Şifreli Yedeği Çözmek İçin Yedek Şifrenizi Girin (TC, IBAN ve Belgeler AES-256 ile korunmaktadır):'
+      : '🔒 Yedeğinizi Şifrelemek İçin Bir Yedek Şifresi Belirleyin (TC, IBAN, PIN, Belgeler ve Fotoğraflar AES-256 ile şifrelenir):'
+  );
+  return (prompted || '').trim();
+}
+
+function buildCompleteBackupPayloadObject(includeLargeMedia = true) {
+  const sanitizedOwner = { ...(state.owner || {}) };
+  delete sanitizedOwner.securityPin; // Never export plaintext PIN
+
+  const propsList = (state.properties || []).map(p => {
     const copy = { ...p };
-    if (copy.photoUrl && copy.photoUrl.startsWith('data:')) copy.photoUrl = '';
+    if (!includeLargeMedia && copy.photoUrl && copy.photoUrl.startsWith('data:')) {
+      copy.photoUrl = '';
+    }
     return copy;
   });
-  const payload = {
-    v: 1,
+
+  // Compact savedDocuments metadata + html so generated contracts & receipts are preserved in backups
+  const docsList = (state.savedDocuments || []).map(d => ({
+    id: d.id,
+    docType: d.docType,
+    title: d.title,
+    propertyId: d.propertyId,
+    propertyName: d.propertyName,
+    tenantId: d.tenantId,
+    tenantName: d.tenantName,
+    date: d.date,
+    html: includeLargeMedia ? d.html : (d.html && d.html.length <= 25000 ? d.html : d.html)
+  }));
+
+  return {
+    v: 2,
     ts: Date.now(),
-    owner: state.owner || {},
-    properties: compactProps,
+    schemaVersion: APP_SCHEMA_VERSION,
+    owner: sanitizedOwner,
+    properties: propsList,
     tenants: state.tenants || [],
     payments: state.payments || {},
-    paymentAuditLog: (state.paymentAuditLog || []).slice(0, 60),
+    paymentAuditLog: state.paymentAuditLog || [],
     expenses: state.expenses || [],
     increaseHistory: state.increaseHistory || [],
+    savedDocuments: docsList,
     activeMember: getActiveMemberSession()
   };
-  const jsonStr = JSON.stringify(payload);
-  const b64 = btoa(unescape(encodeURIComponent(jsonStr)));
-  const dateStr = new Date().toLocaleDateString('tr-TR') + ' ' + new Date().toTimeString().slice(0, 5);
-  return `📦 *RENTORA PORTFÖY YEDEĞİM (${dateStr})*\n` +
-    `🏠 Mülk: ${compactProps.length} • Kiracı: ${(state.tenants || []).length}\n` +
-    `ℹ️ _Geri yüklemek için bu mesajı kopyalayıp RENTORA içindeki "WhatsApp Yedeğini Yapıştır" ekranına yapıştırın._\n\n` +
-    `RNTWA1:${b64}`;
 }
 
-function shareBackupViaWhatsApp() {
+async function downloadBackupJson() {
+  const pass = getBackupEncryptionPassphrase(false);
+  if (!pass) {
+    showToast('Yedekleme iptal edildi (Şifre girilmedi)');
+    return;
+  }
   markBackupCompletedNow();
-  const msg = buildWhatsAppBackupMessage();
+  const fullPayload = buildCompleteBackupPayloadObject(true);
+  const encryptedB64 = await encryptPayloadAesGcm(fullPayload, pass);
+  const wrapper = {
+    rentoraEncryptedBackup: true,
+    cipher: 'AES-256-GCM',
+    kdf: 'PBKDF2-SHA256-100K',
+    createdAt: new Date().toISOString(),
+    propertyCount: fullPayload.properties.length,
+    tenantCount: fullPayload.tenants.length,
+    documentCount: fullPayload.savedDocuments.length,
+    data: `RNTENC2:${encryptedB64}`
+  };
+  const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const blob = new Blob([JSON.stringify(wrapper, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `RENTORA_Sifreli_Tam_Yedek_${ts}.json`;
+  a.click();
+  showToast('🔒 AES-256 şifreli tam yedek (mülkler, fotoğraflar ve belgeler dahil) indirildi 💾');
+}
+
+async function buildWhatsAppBackupMessage(passphraseStr) {
+  // Include all properties, photos, and savedDocuments unless total encrypted string exceeds WhatsApp URL practical limit
+  let fullPayload = buildCompleteBackupPayloadObject(true);
+  let encB64 = await encryptPayloadAesGcm(fullPayload, passphraseStr);
+  if (encB64.length > 55000) {
+    // If large base64 photos exceed URL limit, keep all documents & data and trim only huge data-URI photos for the WhatsApp text message
+    fullPayload = buildCompleteBackupPayloadObject(false);
+    encB64 = await encryptPayloadAesGcm(fullPayload, passphraseStr);
+  }
+  const dateStr = new Date().toLocaleDateString('tr-TR') + ' ' + new Date().toTimeString().slice(0, 5);
+  return `🔒 *RENTORA AES-256 ŞİFRELİ PORTFÖY YEDEĞİM (${dateStr})*\n` +
+    `🏠 Mülk: ${fullPayload.properties.length} • Kiracı: ${fullPayload.tenants.length} • Belge: ${fullPayload.savedDocuments.length}\n` +
+    `🛡️ _TC, IBAN, PIN ve kira verileriniz AES-256-GCM ile uçtan uca şifrelenmiştir. Geri yüklemek için bu mesajı RENTORA "WhatsApp Yedeğini Yapıştır" ekranına yapıştırıp yedek şifrenizi girin._\n\n` +
+    `RNTENC2:${encB64}`;
+}
+
+async function shareBackupViaWhatsApp() {
+  const pass = getBackupEncryptionPassphrase(false);
+  if (!pass) {
+    showToast('WhatsApp yedekleme için yedek şifresi belirlemelisiniz');
+    return;
+  }
+  markBackupCompletedNow();
+  const msg = await buildWhatsAppBackupMessage(pass);
   try {
-    navigator.clipboard?.writeText(msg);
+    await navigator.clipboard?.writeText(msg);
   } catch (e) {}
   const sess = getActiveMemberSession();
   const myPhone = state.owner?.phone || sess?.phone || '';
-  showToast('Yedek mesajı hazırlandı ve kopyalandı! WhatsApp açılıyor 💬');
+  showToast('🔒 Şifreli yedek mesajı hazırlandı ve kopyalandı! WhatsApp açılıyor 💬');
   openWhatsAppLink(myPhone, msg);
 }
 
-function copyWhatsAppBackupCodeOnly() {
+async function copyWhatsAppBackupCodeOnly() {
+  const pass = getBackupEncryptionPassphrase(false);
+  if (!pass) {
+    showToast('Yedek mesajını şifrelemek için şifre belirlemelisiniz');
+    return;
+  }
   markBackupCompletedNow();
-  const msg = buildWhatsAppBackupMessage();
-  navigator.clipboard?.writeText(msg);
-  showToast('Yedek mesajı panoya kopyalandı! WhatsApp\'ta kendinize yapıştırabilirsiniz 📋');
+  const msg = await buildWhatsAppBackupMessage(pass);
+  await navigator.clipboard?.writeText(msg);
+  showToast('🔒 AES-256 şifreli yedek mesajı panoya kopyalandı! 📋');
 }
 
 function openWhatsAppBackupModal(mode = 'restore') {
@@ -5834,7 +6085,50 @@ async function pasteFromClipboardToBackupBox() {
   showToast('Kutunun içine basılı tutup "Yapıştır"a dokunun');
 }
 
-function restoreFromWhatsAppBackupText() {
+async function applyRestoredParsedPayload(parsed) {
+  if (!parsed || !Array.isArray(parsed.properties)) {
+    alert('❌ Yedek verisi doğrulanamadı!');
+    return false;
+  }
+
+  if (parsed.activeMember) {
+    localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(parsed.activeMember));
+    localStorage.setItem(AUTH_GATE_STORAGE_KEY, AUTH_EXPECTED_SHA256);
+    const list = getMembersRegistry();
+    if (!list.some(m => m.id === parsed.activeMember.id)) {
+      list.push(parsed.activeMember);
+      saveMembersRegistry(list);
+    }
+  } else {
+    localStorage.setItem(AUTH_GATE_STORAGE_KEY, AUTH_EXPECTED_SHA256);
+    ensureDefaultMasterMemberSession();
+  }
+
+  state = migrateAndNormalizeState({
+    ...state,
+    owner: parsed.owner || state.owner,
+    properties: parsed.properties || [],
+    tenants: parsed.tenants || [],
+    payments: parsed.payments || {},
+    paymentAuditLog: parsed.paymentAuditLog || [],
+    expenses: parsed.expenses || [],
+    increaseHistory: parsed.increaseHistory || [],
+    savedDocuments: parsed.savedDocuments || state.savedDocuments || []
+  });
+
+  await ensureSecurityPinHashed();
+  saveState();
+  const gate = document.getElementById('licenseAuthGateOverlay');
+  if (gate) gate.style.display = 'none';
+  closeModal('whatsappBackupModal');
+  const box = document.getElementById('waBackupPasteTextarea');
+  if (box) box.value = '';
+  renderAll();
+  showToast(`🎉 Yedeğiniz başarıyla geri yüklendi! (${state.properties.length} Mülk, ${state.tenants.length} Kiracı, ${(state.savedDocuments || []).length} Belge)`);
+  return true;
+}
+
+async function restoreFromWhatsAppBackupText() {
   const raw = (document.getElementById('waBackupPasteTextarea')?.value || '').trim();
   if (!raw) {
     alert('Lütfen WhatsApp\'tan kopyaladığınız yedek mesajını kutuya yapıştırın.');
@@ -5843,53 +6137,46 @@ function restoreFromWhatsAppBackupText() {
 
   try {
     let parsed = null;
-    const match = raw.match(/RNTWA1:([A-Za-z0-9+/=]+)/);
-    if (match && match[1]) {
-      const jsonStr = decodeURIComponent(escape(atob(match[1])));
-      parsed = JSON.parse(jsonStr);
-    } else if (raw.startsWith('{')) {
-      parsed = JSON.parse(raw);
+    const encMatch = raw.match(/RNTENC2:([A-Za-z0-9+/=]+)/);
+    if (encMatch && encMatch[1]) {
+      const pass = getBackupEncryptionPassphrase(true);
+      if (!pass) {
+        alert('Şifreli yedeği çözmek için yedek şifrenizi girmelisiniz.');
+        return;
+      }
+      try {
+        parsed = await decryptPayloadAesGcm(encMatch[1], pass);
+      } catch (decErr) {
+        alert('❌ Yedek Şifresi Hatalı! AES-256 şifreli yedek çözülemedi.');
+        return;
+      }
+    } else {
+      // Backward compatibility for legacy RNTWA1 backups
+      const match = raw.match(/RNTWA1:([A-Za-z0-9+/=]+)/);
+      if (match && match[1]) {
+        const jsonStr = decodeURIComponent(escape(atob(match[1])));
+        parsed = JSON.parse(jsonStr);
+      } else if (raw.startsWith('{')) {
+        const candidateObj = JSON.parse(raw);
+        if (candidateObj && candidateObj.rentoraEncryptedBackup && typeof candidateObj.data === 'string') {
+          const innerMatch = candidateObj.data.match(/RNTENC2:([A-Za-z0-9+/=]+)/);
+          const pass = getBackupEncryptionPassphrase(true);
+          if (!pass || !innerMatch) return;
+          parsed = await decryptPayloadAesGcm(innerMatch[1], pass);
+        } else {
+          parsed = candidateObj;
+        }
+      }
     }
 
     if (!parsed || !Array.isArray(parsed.properties)) {
-      alert('❌ Yedek kodu okunamadı! Lütfen WhatsApp mesajının tamamını (RNTWA1:... kısmını içerecek şekilde) kopyalayıp yapıştırdığınızdan emin olun.');
+      alert('❌ Yedek kodu okunamadı! Lütfen WhatsApp mesajının tamamını (RNTENC2:... kısmını içerecek şekilde) kopyalayıp yapıştırdığınızdan emin olun.');
       return;
     }
 
-    if (parsed.activeMember) {
-      localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(parsed.activeMember));
-      localStorage.setItem(AUTH_GATE_STORAGE_KEY, AUTH_EXPECTED_SHA256);
-      const list = getMembersRegistry();
-      if (!list.some(m => m.id === parsed.activeMember.id)) {
-        list.push(parsed.activeMember);
-        saveMembersRegistry(list);
-      }
-    } else {
-      localStorage.setItem(AUTH_GATE_STORAGE_KEY, AUTH_EXPECTED_SHA256);
-      ensureDefaultMasterMemberSession();
-    }
-
-    state = {
-      ...state,
-      owner: parsed.owner || state.owner,
-      properties: parsed.properties || [],
-      tenants: parsed.tenants || [],
-      payments: parsed.payments || {},
-      paymentAuditLog: parsed.paymentAuditLog || [],
-      expenses: parsed.expenses || [],
-      increaseHistory: parsed.increaseHistory || []
-    };
-
-    saveState();
-    const gate = document.getElementById('licenseAuthGateOverlay');
-    if (gate) gate.style.display = 'none';
-    closeModal('whatsappBackupModal');
-    const box = document.getElementById('waBackupPasteTextarea');
-    if (box) box.value = '';
-    renderAll();
-    showToast(`🎉 WhatsApp yedeğiniz geri yüklendi! (${state.properties.length} Mülk, ${state.tenants.length} Kiracı)`);
+    await applyRestoredParsedPayload(parsed);
   } catch (err) {
-    alert('❌ Yedek mesajı çözümlenemedi. Lütfen WhatsApp mesajının tamamını eksiksiz kopyalayıp tekrar deneyin.');
+    alert('❌ Yedek mesajı çözümlenemedi. Lütfen yedek şifrenizi ve mesajın tamamını kontrol edin.');
   }
 }
 
@@ -5897,17 +6184,30 @@ function restoreBackupJson(event) {
   const file = event.target.files?.[0];
   if (!file) return;
   const reader = new FileReader();
-  reader.onload = (e) => {
+  reader.onload = async (e) => {
     try {
-      const parsed = JSON.parse(e.target.result);
+      const rawText = String(e.target.result || '').trim();
+      let parsed = JSON.parse(rawText);
+      if (parsed && parsed.rentoraEncryptedBackup && typeof parsed.data === 'string') {
+        const encMatch = parsed.data.match(/RNTENC2:([A-Za-z0-9+/=]+)/);
+        if (!encMatch) {
+          alert('Geçersiz şifreli yedek dosyası!');
+          return;
+        }
+        const pass = getBackupEncryptionPassphrase(true);
+        if (!pass) return;
+        try {
+          parsed = await decryptPayloadAesGcm(encMatch[1], pass);
+        } catch (decErr) {
+          alert('❌ Yedek Şifresi Hatalı! Şifreli yedek dosyası çözülemedi.');
+          return;
+        }
+      }
       if (!parsed || !Array.isArray(parsed.properties)) {
         alert('Geçersiz yedek dosyası!');
         return;
       }
-      state = { ...state, ...parsed };
-      saveState();
-      renderAll();
-      showToast('Sistem yedeği başarıyla geri yüklendi ✅');
+      await applyRestoredParsedPayload(parsed);
     } catch (err) {
       alert('Yedek dosyası okunamadı.');
     }
@@ -5945,9 +6245,13 @@ function runSelfTestSuite() {
 async function openQrModal() {
   let targetUrl = window.location.href;
   try {
-    const res = await fetch('/api/info');
+    const res = await fetch('/api/info', {
+      cache: 'no-store',
+      headers: getServerApiAuthHeaders()
+    });
     if (res.ok) {
       const info = await res.json();
+      if (info.apiToken) localStorage.setItem(SERVER_API_TOKEN_KEY, info.apiToken);
       if (info.lanUrl) targetUrl = info.lanUrl;
     }
   } catch (e) {}
