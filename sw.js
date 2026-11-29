@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rentora-pro-v26';
+const CACHE_NAME = 'rentora-pro-v27';
 const ASSETS = [
   './',
   './index.html',

@@ -751,7 +751,7 @@
 
             <div id="inAppUpdateStatusBox" class="compact-row" style="margin-bottom:10px;">
               <div>
-                <strong style="font-size:0.84rem; display:block;" id="updateCheckTitle">Güncel Sürüm Kullanılıyor (v1.3.3)</strong>
+                <strong style="font-size:0.84rem; display:block;" id="updateCheckTitle">Güncel Sürüm Kullanılıyor (v1.3.4)</strong>
                 <span style="font-size:0.73rem; color:var(--text-muted);" id="updateCheckDesc">Son denetim: Bugün • Tüm gayrimenkul ve tahsilat verileriniz güvende.</span>
               </div>
               <button type="button" class="btn-primary-sm" onclick="checkAndApplyInAppUpdate()">
@@ -1564,42 +1564,50 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL 10: WHATSAPP YEDEK PAYLAŞ & YAPIŞTIRARAK GERİ YÜKLE ==================== -->
+  <!-- ==================== MODAL 10: AES-256 ŞİFRELİ WHATSAPP YEDEK PAYLAŞ & YAPIŞTIRARAK GERİ YÜKLE ==================== -->
   <div class="modal-backdrop no-print" id="whatsappBackupModal" style="z-index: 1200;">
     <div class="modal-sheet">
       <div class="modal-header">
-        <h3>💬 WhatsApp Yedek Paylaş & Geri Yükle</h3>
+        <h3>🔒 AES-256 Şifreli WhatsApp Yedek & Geri Yükle</h3>
         <button class="modal-close" onclick="closeModal('whatsappBackupModal')"><i class="ph-bold ph-x"></i></button>
       </div>
       <div class="modal-body">
         <div class="panel-card" style="margin-bottom:12px; background:rgba(22,163,74,0.06); border-color:rgba(22,163,74,0.28);">
-          <strong style="font-size:0.86rem; color:#15803d; display:block; margin-bottom:4px;">1. Mevcut Verilerimi WhatsApp'ta Kendime Gönder</strong>
-          <p style="font-size:0.75rem; color:var(--text-secondary); margin-bottom:10px;">
-            Telefonda dosya aramakla uğraşmadan tüm mülk, kiracı ve tahsilat verilerinizi tek bir WhatsApp mesajı olarak kendinize ("Siz") gönderir.
+          <strong style="font-size:0.86rem; color:#15803d; display:block; margin-bottom:4px;">1. Verilerimi AES-256 Şifreli Olarak WhatsApp'ta Kendime Gönder</strong>
+          <p style="font-size:0.74rem; color:var(--text-secondary); margin-bottom:8px;">
+            TC Kimlik, IBAN, PIN özeti, kiracı bilgileri, fotoğraflar ve üretilen belgeler belirleyeceğiniz <strong>Yedek Şifresi</strong> ile <strong>AES-256-GCM</strong> standardında şifrelenir; dışarıdan kimse okuyamaz.
           </p>
+          <div class="form-group" style="margin-bottom:8px;">
+            <label>Yedekleme Şifresi Belirleyin *</label>
+            <input type="password" id="waBackupCreatePasswordInput" class="form-control" placeholder="Yedeği şifrelemek için parola girin..." />
+          </div>
           <div class="form-row-2">
             <button type="button" class="btn-whatsapp-full" onclick="shareBackupViaWhatsApp()">
-              <i class="ph-fill ph-whatsapp-logo"></i> WhatsApp'ta Kendime Gönder
+              <i class="ph-fill ph-whatsapp-logo"></i> Şifrele & WhatsApp'a Gönder
             </button>
             <button type="button" class="btn-outline-full" onclick="copyWhatsAppBackupCodeOnly()">
-              <i class="ph-bold ph-copy"></i> Yedek Mesajını Kopyala
+              <i class="ph-bold ph-copy"></i> Şifreli Yedeği Kopyala
             </button>
           </div>
         </div>
 
         <div class="panel-card" style="margin-bottom:0;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-            <strong style="font-size:0.86rem; color:var(--text-main);">2. WhatsApp'taki Yedek Mesajını Yapıştır & Geri Yükle</strong>
+            <strong style="font-size:0.86rem; color:var(--text-main);">2. WhatsApp'taki Şifreli Yedek Mesajını Yapıştır & Geri Yükle</strong>
             <button type="button" class="btn-outline-sm" onclick="pasteFromClipboardToBackupBox()">
               <i class="ph-bold ph-clipboard"></i> Panodan Yapıştır
             </button>
           </div>
           <p style="font-size:0.74rem; color:var(--text-muted); margin-bottom:8px;">
-            WhatsApp'ta kendinize gönderdiğiniz yedek mesajını kopyalayıp aşağıdaki kutuya yapıştırın ve <strong>"Yedeği Şimdi Geri Yükle"</strong>ye dokunun:
+            WhatsApp'taki <strong>RNTENC2:...</strong> yedek mesajını aşağıya yapıştırıp yedek şifrenizi girerek verilerinizi ve belgelerinizi geri yükleyin:
           </p>
-          <textarea id="waBackupPasteTextarea" class="form-control" rows="4" style="font-family:monospace; font-size:0.74rem; margin-bottom:10px;" placeholder="WhatsApp'tan kopyaladığınız RNTWA1:... yedek mesajını buraya yapıştırın..."></textarea>
+          <div class="form-group" style="margin-bottom:8px;">
+            <label>Yedek Çözme Şifresi *</label>
+            <input type="password" id="waBackupRestorePasswordInput" class="form-control" placeholder="Yedeği oluştururken belirlediğiniz şifre..." />
+          </div>
+          <textarea id="waBackupPasteTextarea" class="form-control" rows="4" style="font-family:monospace; font-size:0.74rem; margin-bottom:10px;" placeholder="WhatsApp'tan kopyaladığınız RNTENC2:... şifreli yedek mesajını buraya yapıştırın..."></textarea>
           <button type="button" class="btn-primary-full" onclick="restoreFromWhatsAppBackupText()">
-            <i class="ph-bold ph-check-circle"></i> Yedeği Şimdi Geri Yükle
+            <i class="ph-bold ph-lock-key-open"></i> Şifreyi Çöz ve Yedeği Şimdi Geri Yükle
           </button>
         </div>
       </div>
