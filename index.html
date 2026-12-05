@@ -159,7 +159,7 @@
 
       <div class="topbar-sub-row">
         <span class="live-fx-chip" id="liveFxHeaderChip" onclick="refreshLiveMarketRates(true)" title="Canlı Döviz & Altın Kurlarını Güncelle">
-          <i class="ph-bold ph-arrows-clockwise"></i> <span id="liveFxTickerText">$ 34.50 • Gr 3.000₺</span>
+          <i class="ph-bold ph-arrows-clockwise"></i> <span id="liveFxTickerText">$ 50,90 • € 55,15 • Gr Altın 6.020₺</span>
         </span>
 
         <!-- Period Selector Pill -->
@@ -746,12 +746,12 @@
                   <p>Verileriniz silinmeden GitHub üzerinden en son RENTORA sürümünü denetler</p>
                 </div>
               </div>
-              <span class="status-pill pill-paid" id="currentAppVersionBadge">v1.2.0</span>
+              <span class="status-pill pill-paid" id="currentAppVersionBadge">v1.3.5</span>
             </div>
 
             <div id="inAppUpdateStatusBox" class="compact-row" style="margin-bottom:10px;">
               <div>
-                <strong style="font-size:0.84rem; display:block;" id="updateCheckTitle">Güncel Sürüm Kullanılıyor (v1.3.4)</strong>
+                <strong style="font-size:0.84rem; display:block;" id="updateCheckTitle">Güncel Sürüm Kullanılıyor (v1.3.5)</strong>
                 <span style="font-size:0.73rem; color:var(--text-muted);" id="updateCheckDesc">Son denetim: Bugün • Tüm gayrimenkul ve tahsilat verileriniz güvende.</span>
               </div>
               <button type="button" class="btn-primary-sm" onclick="checkAndApplyInAppUpdate()">
@@ -1361,15 +1361,15 @@
         <div class="form-row-3">
           <div class="form-group">
             <label>1 USD Kuru (₺)</label>
-            <input type="number" step="0.01" id="payFxUsdInput" class="form-control" value="34.50" oninput="onPayManualFxInput()" />
+            <input type="number" step="0.01" id="payFxUsdInput" class="form-control" value="50.90" oninput="onPayManualFxInput()" />
           </div>
           <div class="form-group">
             <label>1 EUR Kuru (₺)</label>
-            <input type="number" step="0.01" id="payFxEurInput" class="form-control" value="37.20" oninput="onPayManualFxInput()" />
+            <input type="number" step="0.01" id="payFxEurInput" class="form-control" value="55.15" oninput="onPayManualFxInput()" />
           </div>
           <div class="form-group">
             <label>1 Gr Altın Fiyatı (₺)</label>
-            <input type="number" step="1" id="payFxXauInput" class="form-control" value="3000" oninput="onPayManualFxInput()" />
+            <input type="number" step="1" id="payFxXauInput" class="form-control" value="6020" oninput="onPayManualFxInput()" />
           </div>
         </div>
         <div id="payFxEquivalentPreview" style="font-size:0.75rem; font-weight:700; color:#008f65; background:rgba(0,168,120,0.08); border:1px solid rgba(0,168,120,0.22); border-radius:9px; padding:7px 10px; margin-bottom:4px;"></div>
