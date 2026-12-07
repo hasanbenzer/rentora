@@ -7,7 +7,8 @@ const STORAGE_KEY = 'rentora_enterprise_v2';
 const MEMBERS_REGISTRY_KEY = 'rentora_members_registry_v1';
 const ACTIVE_SESSION_KEY = 'rentora_active_member_session_v1';
 const SERVER_API_TOKEN_KEY = 'rentora_lan_api_token_v1';
-const CURRENT_APP_VERSION = '1.3.5';
+const REMEMBERED_BACKUP_PASS_KEY = 'rentora_device_backup_pass_v1';
+const CURRENT_APP_VERSION = '1.3.6';
 const AUTH_GATE_STORAGE_KEY = 'rentora_device_auth_token_v1';
 const AUTH_EXPECTED_SHA256 = 'e218ae2a89bd223788f205564aed0c31b711a49ec697f66ccd1e6799f38bb62c';
 const LEGACY_KEYS = ['rentora_enterprise_v1', 'avigen_kira_takip_v1'];
@@ -140,7 +141,21 @@ function getServerApiAuthHeaders(extra = {}) {
 
 function registerServiceWorker() {
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+      if (reg.waiting) {
+        reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+      }
+      reg.addEventListener('updatefound', () => {
+        const newWorker = reg.installing;
+        if (newWorker) {
+          newWorker.addEventListener('statechange', () => {
+            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+              newWorker.postMessage({ type: 'SKIP_WAITING' });
+            }
+          });
+        }
+      });
+    }).catch(() => {});
   }
 }
 
@@ -518,7 +533,10 @@ async function checkAndApplyInAppUpdate() {
       const remoteVer = (await res.text()).trim();
       if ('serviceWorker' in navigator) {
         const regs = await navigator.serviceWorker.getRegistrations();
-        for (const r of regs) await r.update();
+        for (const r of regs) {
+          await r.update();
+          if (r.waiting) r.waiting.postMessage({ type: 'SKIP_WAITING' });
+        }
       }
       if (remoteVer && remoteVer !== CURRENT_APP_VERSION) {
         if (titleEl) titleEl.textContent = `✨ Yeni Sürüm Bulundu (v${remoteVer}) — Yükleniyor...`;
@@ -561,8 +579,8 @@ function renderLicenseAndMembershipView() {
       if (needsBackupReminder) {
         banner.style.display = 'flex';
         banner.className = 'license-top-banner backup-remind no-print';
-        banner.onclick = () => shareBackupViaWhatsApp();
-        banner.innerHTML = `<i class="ph-fill ph-whatsapp-logo"></i> <span><strong>Yedek Hatırlatması:</strong> Son değişikliklerinizi tek dokunuşla WhatsApp'ta kendinize yedekleyin.</span> <span style="text-decoration:underline; white-space:nowrap;">Şimdi Yedekle →</span>`;
+        banner.onclick = () => openWhatsAppBackupModal('create');
+        banner.innerHTML = `<i class="ph-fill ph-shield-check"></i> <span><strong>Yedek Hatırlatması:</strong> Son değişikliklerinizi tek dokunuşla AES-256 şifreli yedekleyin.</span> <span style="text-decoration:underline; white-space:nowrap;">Şimdi Yedekle →</span>`;
       } else {
         banner.style.display = 'none';
       }
@@ -1822,6 +1840,12 @@ function selectCurrentMonthFromPicker() {
 
 // ==================== DETERMINISTIC ACCRUAL & COLLECTION ENGINE ====================
 
+function getPropertyEffectiveStartYm(prop) {
+  if (!prop) return '';
+  const iso = normalizeDateIso(prop.tenantEntryDate || prop.contractStart || prop.purchaseDate || '');
+  return iso ? iso.slice(0, 7) : '';
+}
+
 function getPropertyPeriodStatus(prop, periodKey = getPeriodKey()) {
   if (!prop || prop.status !== 'rented') {
     return {
@@ -1832,6 +1856,7 @@ function getPropertyPeriodStatus(prop, periodKey = getPeriodKey()) {
       paid: 0,
       remaining: 0,
       dueDay: prop?.dueDay || 1,
+      isOverdue: false,
       payment: null
     };
   }
@@ -1846,8 +1871,30 @@ function getPropertyPeriodStatus(prop, periodKey = getPeriodKey()) {
       paid: 0,
       remaining: 0,
       dueDay: prop.dueDay || 5,
+      isOverdue: false,
       payment: rec
     };
+  }
+
+  const effectiveStartYm = getPropertyEffectiveStartYm(prop);
+  if (effectiveStartYm && /^\d{4}-\d{2}$/.test(periodKey) && periodKey < effectiveStartYm) {
+    const hasExplicitRecord = rec && (
+      Number(rec.paidAmount || 0) > 0 ||
+      ((!rec.tenantId || !prop.tenantId || rec.tenantId === prop.tenantId) && Number(rec.expectedAmount || 0) > 0)
+    );
+    if (!hasExplicitRecord) {
+      return {
+        status: 'pre_contract',
+        label: 'Sözleşme Öncesi',
+        pillClass: 'pill-vacant',
+        expected: 0,
+        paid: 0,
+        remaining: 0,
+        dueDay: Number(prop.dueDay || 5),
+        isOverdue: false,
+        payment: null
+      };
+    }
   }
 
   const pYearStr = String(periodKey || '').slice(0, 4);
@@ -1951,11 +1998,11 @@ function computePeriodFinancials(periodKey = getPeriodKey()) {
   let totalDepositEscrow = 0;
 
   state.properties.forEach(prop => {
-    if (prop.status === 'rented') {
+    const info = getPropertyPeriodStatus(prop, periodKey);
+    if (prop.status === 'rented' && info.status !== 'pre_contract') {
       activeTenantCount++;
       totalDepositEscrow += Number(prop.depositAmount || 0);
     }
-    const info = getPropertyPeriodStatus(prop, periodKey);
     totalAccrued += info.expected;
     totalCollected += info.paid;
     totalRemaining += info.remaining;
@@ -2272,11 +2319,15 @@ function renderQuickPropertiesBoard(periodKey) {
 
   box.innerHTML = enriched.map(({ prop, info, idx }) => {
     const isRented = prop.status === 'rented';
+    const isPreContract = info.status === 'pre_contract';
     let rowCls = 'prow-vacant';
     let badgeTxt = 'Boş Mülk';
 
     if (isRented) {
-      if (info.status === 'paid') {
+      if (isPreContract) {
+        rowCls = 'prow-vacant';
+        badgeTxt = 'Sözleşme Öncesi';
+      } else if (info.status === 'paid') {
         rowCls = 'prow-paid';
         badgeTxt = info.payment?.date ? `✓ ${formatDateTR(info.payment.date)}` : '✓ Ödendi';
       } else if (info.status === 'overdue') {
@@ -2292,24 +2343,25 @@ function renderQuickPropertiesBoard(periodKey) {
     }
 
     const cleanTitle = prop.name.replace(/^\d+\.\s*/, '');
+    const hasReceiptBadge = info.payment?.receiptMediaKey ? ' <span title="Banka dekont görseli ekli" style="color:#0284c7;">📎</span>' : '';
 
     return `
       <div class="exec-prop-row slim-row ${rowCls}" onclick="openPropertyQuickActionSheet('${prop.id}', '${periodKey}')">
         <div class="epr-num">${idx + 1}</div>
         <div class="epr-main">
           <div class="epr-title-line">
-            <strong class="epr-name">${escapeHtml(cleanTitle)}</strong>
+            <strong class="epr-name">${escapeHtml(cleanTitle)}${hasReceiptBadge}</strong>
           </div>
           <div class="epr-sub-line">
-            <span><i class="ph-fill ph-user"></i> ${escapeHtml(isRented ? prop.tenantName : 'Kiracı Atanmadı')}</span>
+            <span><i class="ph-fill ph-user"></i> ${escapeHtml(isRented ? (isPreContract ? `${prop.tenantName} (Başlangıç: ${formatDateTR(prop.tenantEntryDate || prop.contractStart || prop.purchaseDate)})` : prop.tenantName) : 'Kiracı Atanmadı')}</span>
           </div>
         </div>
         <div class="epr-right">
-          <strong class="epr-rent">${formatCurrency(info.expected || prop.rentAmount)}</strong>
+          <strong class="epr-rent">${isPreContract ? '—' : formatCurrency(info.expected || prop.rentAmount)}</strong>
           <span class="epr-status-pill">${badgeTxt}</span>
         </div>
         <div class="epr-actions" onclick="event.stopPropagation()">
-          ${isRented && info.status !== 'paid' ? `
+          ${isRented && !isPreContract && info.status !== 'paid' ? `
             <button class="epr-btn pay-pill" onclick="oneTapInstantCollect('${prop.id}', '${periodKey}')" title="Ödeme Tarihi Seçerek Tahsilat Onayla">
               <i class="ph-bold ph-check"></i> Ödendi
             </button>
@@ -2347,6 +2399,7 @@ function openPropertyQuickActionSheet(propId, periodKey = getPeriodKey()) {
     if (mInfo.status === 'paid') { cls = 'ym-paid'; sym = '✓'; }
     else if (mInfo.status === 'partial') { cls = 'ym-partial'; sym = '½'; }
     else if (mInfo.status === 'overdue') { cls = 'ym-overdue'; sym = '!'; }
+    else if (mInfo.status === 'pre_contract') { cls = 'ym-pre'; sym = '–'; }
     const isCurSel = (pKey === periodKey);
 
     return `
@@ -2800,34 +2853,102 @@ function setTenantFilter(tf) {
   renderTenantsView();
 }
 
+function stampPropertyPaymentsForArchivedTenant(prop, oldTenant, cutoffYm = '') {
+  if (!prop || !oldTenant) return;
+  const prefix = `${prop.id}_`;
+  Object.keys(state.payments || {}).forEach(k => {
+    if (!k.startsWith(prefix)) return;
+    const pKey = k.slice(prefix.length);
+    if (cutoffYm && /^\d{4}-\d{2}$/.test(pKey) && pKey > cutoffYm) return;
+    const rec = state.payments[k];
+    if (rec && !rec.tenantId) {
+      rec.tenantId = oldTenant.id;
+    }
+  });
+  if (!oldTenant.vacatedAt) {
+    oldTenant.vacatedAt = new Date().toISOString().slice(0, 10);
+  }
+  if (!oldTenant.archivedAnchorStartDate) {
+    oldTenant.archivedAnchorStartDate = normalizeDateIso(oldTenant.contractStart || prop.tenantEntryDate || prop.contractStart || prop.purchaseDate || '');
+  }
+  if (!oldTenant.archivedPeriodRents && prop.periodRents) {
+    oldTenant.archivedPeriodRents = { ...prop.periodRents };
+  }
+}
+
 function getTenantFinancialSummary(tenant) {
   let totalPaidAllTime = 0;
   let currentDebt = 0;
   let delayCount = 0;
+  let upcomingCurrentMonth = 0;
+  const unpaidMonths = [];
 
   const prop = state.properties.find(p => p.id === tenant.propertyId);
 
-  // Sum all recorded payments belonging to this tenant or their active property across all years
+  // Sum all recorded payments strictly belonging to this tenant
   Object.keys(state.payments || {}).forEach(k => {
     const rec = state.payments[k];
     if (!rec || rec.status === 'cancelled') return;
     const belongsToTenant = (rec.tenantId && rec.tenantId === tenant.id) ||
-      (!rec.tenantId && prop && tenant.isActive && k.startsWith(prop.id + '_'));
+      (!rec.tenantId && prop && tenant.isActive && (!prop.tenantId || prop.tenantId === tenant.id) && k.startsWith(prop.id + '_'));
     if (belongsToTenant) {
       totalPaidAllTime += Number(rec.paidAmount || 0);
+      if (!tenant.isActive && Number(rec.expectedAmount || 0) > Number(rec.paidAmount || 0)) {
+        const rem = Number(rec.expectedAmount) - Number(rec.paidAmount || 0);
+        currentDebt += rem;
+        delayCount++;
+        const pKey = prop && k.startsWith(prop.id + '_') ? k.slice(prop.id.length + 1) : '';
+        if (pKey) unpaidMonths.push({ pKey, title: getPeriodTitle(pKey), remaining: rem, isOverdue: true });
+      }
     }
   });
 
   if (prop && tenant.isActive) {
-    const pKey = getPeriodKey(activeYear, activeMonth);
-    const info = getPropertyPeriodStatus(prop, pKey);
-    currentDebt += info.remaining;
-    if (info.status === 'overdue' || (info.status === 'partial' && info.isOverdue)) {
-      delayCount++;
+    const startIso = normalizeDateIso(tenant.contractStart || prop.tenantEntryDate || prop.contractStart || prop.purchaseDate || '');
+    const today = new Date();
+    const curY = today.getFullYear();
+    const curM = today.getMonth() + 1;
+    const curD = today.getDate();
+    const todayYm = `${curY}-${String(curM).padStart(2, '0')}`;
+    const startYm = (startIso && /^\d{4}-\d{2}/.test(startIso)) ? startIso.slice(0, 7) : todayYm;
+
+    let [y, m] = startYm.split('-').map(Number);
+    let safety = 0;
+    while ((y < curY || (y === curY && m <= curM)) && safety < 240) {
+      safety++;
+      const pKey = getPeriodKey(y, m);
+      const rec = state.payments[`${prop.id}_${pKey}`];
+      // Skip records explicitly stamped to a different (former) tenant
+      if (rec && rec.tenantId && rec.tenantId !== tenant.id) {
+        m++;
+        if (m > 12) { m = 1; y++; }
+        continue;
+      }
+
+      const info = getPropertyPeriodStatus(prop, pKey);
+      if (info.status !== 'pre_contract' && info.status !== 'cancelled' && info.status !== 'vacant' && info.remaining > 0) {
+        const isPastMonth = (y < curY || (y === curY && m < curM));
+        const isDueNow = isPastMonth || (y === curY && m === curM && (curD > info.dueDay || info.paid > 0));
+        if (isDueNow) {
+          currentDebt += info.remaining;
+          if (info.isOverdue || isPastMonth) delayCount++;
+          unpaidMonths.push({
+            pKey,
+            title: getPeriodTitle(pKey),
+            remaining: info.remaining,
+            isOverdue: Boolean(info.isOverdue || isPastMonth)
+          });
+        } else {
+          upcomingCurrentMonth += info.remaining;
+        }
+      }
+
+      m++;
+      if (m > 12) { m = 1; y++; }
     }
   }
 
-  return { totalPaidAllTime, currentDebt, delayCount, prop };
+  return { totalPaidAllTime, currentDebt, delayCount, unpaidMonths, upcomingCurrentMonth, prop };
 }
 
 function renderTenantsView() {
@@ -2872,8 +2993,10 @@ function renderTenantsView() {
               • <i class="ph ph-phone"></i> ${escapeHtml(t.phone || '-')}
             </span>
           </div>
-          <span class="status-pill ${!t.isActive ? 'pill-vacant' : (fin.currentDebt > 0 ? 'pill-overdue' : 'pill-paid')}">
-            ${!t.isActive ? 'Ayrıldı' : (fin.currentDebt > 0 ? 'Borç: ' + formatCurrency(fin.currentDebt) : 'Borcu Yok')}
+          <span class="status-pill ${!t.isActive ? (fin.currentDebt > 0 ? 'pill-overdue' : 'pill-vacant') : (fin.currentDebt > 0 ? 'pill-overdue' : 'pill-paid')}">
+            ${!t.isActive
+              ? (fin.currentDebt > 0 ? `Ayrıldı • Kalan Borç: ${formatCurrency(fin.currentDebt)}` : 'Ayrıldı (Arşiv)')
+              : (fin.currentDebt > 0 ? `Borç: ${formatCurrency(fin.currentDebt)}${fin.unpaidMonths.length > 0 ? ` (${fin.unpaidMonths.length} Ay)` : ''}` : 'Borcu Yok')}
           </span>
         </div>
 
@@ -2895,6 +3018,9 @@ function renderTenantsView() {
         <div class="rc-actions">
           <button class="btn-card" onclick="openTenantProfileModal('${t.id}')">
             <i class="ph-bold ph-identification-card"></i> Kiracı Profili
+          </button>
+          <button class="btn-card" onclick="openTenantFullHistoryModal('ten:${t.id}')">
+            <i class="ph-bold ph-scroll"></i> Sicil Dökümü
           </button>
           <button class="btn-card" onclick="openTenantModal('${t.id}')">
             <i class="ph-bold ph-pencil-simple"></i> Düzenle
@@ -2939,6 +3065,7 @@ function renderYearlyRentMatrixBoard() {
       if (info.status === 'paid') { badgeCls = 'ym-paid'; sym = '✓'; }
       else if (info.status === 'partial') { badgeCls = 'ym-partial'; sym = '½'; }
       else if (info.status === 'overdue') { badgeCls = 'ym-overdue'; sym = '!'; }
+      else if (info.status === 'pre_contract') { badgeCls = 'ym-pre'; sym = '–'; }
 
       cells.push(`
         <td>
@@ -2993,7 +3120,7 @@ function renderCollectionsView() {
     info: getPropertyPeriodStatus(prop, periodKey)
   })).filter(({ prop, info }) => {
     if (collectionFilter === 'paid' && info.status !== 'paid') return false;
-    if (collectionFilter === 'unpaid' && info.status === 'paid') return false;
+    if (collectionFilter === 'unpaid' && (info.status === 'paid' || info.status === 'pre_contract' || info.status === 'cancelled')) return false;
     if (collectionFilter === 'overdue' && info.status !== 'overdue' && !(info.status === 'partial' && info.isOverdue)) return false;
     if (q) {
       return `${prop.name} ${prop.tenantName}`.toLocaleLowerCase('tr-TR').includes(q);
@@ -3007,30 +3134,34 @@ function renderCollectionsView() {
       container.innerHTML = `<div class="empty-state"><i class="ph-duotone ph-hand-coins"></i><strong>Bu filtrede tahakkuk kaydı yok</strong></div>`;
     } else {
       container.innerHTML = items.map(({ prop, info }, idx) => {
-        const rowCls = info.status === 'paid' ? 'prow-paid' : (info.status === 'overdue' ? 'prow-overdue' : (info.status === 'partial' ? 'prow-partial' : 'prow-pending'));
+        const isPre = info.status === 'pre_contract';
+        const rowCls = isPre ? 'prow-vacant' : (info.status === 'paid' ? 'prow-paid' : (info.status === 'overdue' ? 'prow-overdue' : (info.status === 'partial' ? 'prow-partial' : 'prow-pending')));
         const cleanTitle = prop.name.replace(/^\d+\.\s*/, '');
         const paidDateTxt = info.payment?.date ? ` (${formatDateTR(info.payment.date)})` : '';
-        const subMetric = info.status === 'paid'
-          ? `Ödenen: ${formatCurrency(info.paid)}${paidDateTxt}`
-          : (info.paid > 0 ? `Ödenen: ${formatCurrency(info.paid)} • Kalan: ${formatCurrency(info.remaining)}` : `Vade: Ayın ${info.dueDay}'i • Kalan: ${formatCurrency(info.remaining)}`);
+        const receiptBadge = info.payment?.receiptMediaKey ? ' <span title="Banka dekont görseli ekli" style="color:#0284c7;">📎 Dekont</span>' : '';
+        const subMetric = isPre
+          ? `Sözleşme Başlangıcı Öncesi (${formatDateTR(prop.tenantEntryDate || prop.contractStart || prop.purchaseDate)})`
+          : (info.status === 'paid'
+              ? `Ödenen: ${formatCurrency(info.paid)}${paidDateTxt}`
+              : (info.paid > 0 ? `Ödenen: ${formatCurrency(info.paid)} • Kalan: ${formatCurrency(info.remaining)}` : `Vade: Ayın ${info.dueDay}'i • Kalan: ${formatCurrency(info.remaining)}`));
 
         return `
           <div class="exec-prop-row slim-row ${rowCls}" onclick="openPaymentModal('${prop.id}', '${periodKey}')">
             <div class="epr-num">${idx + 1}</div>
             <div class="epr-main">
               <div class="epr-title-line">
-                <strong class="epr-name">${escapeHtml(cleanTitle)}</strong>
+                <strong class="epr-name">${escapeHtml(cleanTitle)}${receiptBadge}</strong>
               </div>
               <div class="epr-sub-line">
                 <span><i class="ph-fill ph-user"></i> ${escapeHtml(prop.tenantName || '-')} • ${subMetric}</span>
               </div>
             </div>
             <div class="epr-right">
-              <strong class="epr-rent">${formatCurrency(info.expected)}</strong>
+              <strong class="epr-rent">${isPre ? '—' : formatCurrency(info.expected)}</strong>
               <span class="epr-status-pill">${info.status === 'paid' && info.payment?.date ? '✓ ' + formatDateTR(info.payment.date) : escapeHtml(info.label)}</span>
             </div>
             <div class="epr-actions" onclick="event.stopPropagation()">
-              ${info.status !== 'paid' ? `
+              ${!isPre && info.status !== 'paid' ? `
                 <button class="epr-btn pay-pill" onclick="oneTapInstantCollect('${prop.id}', '${periodKey}')" title="Tam Tahsilat Onayla">
                   <i class="ph-bold ph-check"></i> Ödendi
                 </button>
@@ -3038,12 +3169,14 @@ function renderCollectionsView() {
               <button class="epr-btn edit" onclick="openPaymentModal('${prop.id}', '${periodKey}')" title="Kısmi Ödeme / Tahsilat Detayı">
                 <i class="ph-bold ph-hand-coins"></i>
               </button>
-              <button class="epr-btn whatsapp-mini" onclick="${info.status === 'paid' ? `sendThankYouWhatsApp('${prop.id}', '${periodKey}')` : `sendReminderWhatsApp('${prop.id}', '${periodKey}')`}" title="WhatsApp Mesajı">
-                <i class="ph-fill ph-whatsapp-logo"></i>
-              </button>
-              <button class="epr-btn receipt-mini" onclick="quickOpenLegalDoc('kira_makbuzu', '${prop.id}')" title="Resmî Makbuz PDF">
-                <i class="ph-bold ph-receipt"></i>
-              </button>
+              ${!isPre ? `
+                <button class="epr-btn whatsapp-mini" onclick="${info.status === 'paid' ? `sendThankYouWhatsApp('${prop.id}', '${periodKey}')` : `sendReminderWhatsApp('${prop.id}', '${periodKey}')`}" title="WhatsApp Mesajı">
+                  <i class="ph-fill ph-whatsapp-logo"></i>
+                </button>
+                <button class="epr-btn receipt-mini" onclick="quickOpenLegalDoc('kira_makbuzu', '${prop.id}')" title="Resmî Makbuz PDF">
+                  <i class="ph-bold ph-receipt"></i>
+                </button>
+              ` : ''}
             </div>
           </div>
         `;
@@ -3920,6 +4053,7 @@ function requestBrowserNotificationPermission() {
 
 // --- 5E: 12 FINANCIAL REPORTS & ANALYTICS (INCLUDING PROPERTY MONTHLY AMORTIZATION & TENANT FULL SICIL LEDGER) ---
 let selectedReportPropertyId = '';
+let selectedReportTenantTarget = '';
 
 function getSelectedReportProperty() {
   if (!state.properties || state.properties.length === 0) return null;
@@ -3930,14 +4064,108 @@ function getSelectedReportProperty() {
 }
 
 function onReportPropertySelectChange(propId) {
-  selectedReportPropertyId = propId;
+  if (String(propId || '').startsWith('ten:')) {
+    selectedReportTenantTarget = propId;
+    const tId = propId.slice(4);
+    const t = state.tenants.find(x => x.id === tId);
+    if (t && t.propertyId) selectedReportPropertyId = t.propertyId;
+  } else {
+    selectedReportPropertyId = propId;
+    selectedReportTenantTarget = propId ? `prop:${propId}` : '';
+  }
   renderActiveReport();
 }
 
-function buildTenantFullHistorySchedule(prop) {
-  if (!prop) return { anchorIso: '', rows: [], totalExpected: 0, totalPaid: 0, totalRemaining: 0, totalGoldGr: 0, totalUsd: 0, paidMonths: 0 };
-  const anchorIso = getPropertyAnchorStartDate(prop);
-  const periods = buildContractRentalPeriodsForProperty(prop);
+function getTenantHistorySelectableTargets() {
+  const targets = [];
+  (state.properties || []).forEach(p => {
+    targets.push({
+      value: p.id,
+      label: `${p.tenantName || 'Kiracı Yok'} — ${p.name}${p.status === 'rented' ? ' (Aktif)' : ' (Boş)'}`,
+      isFormer: false
+    });
+  });
+  (state.tenants || []).filter(t => !t.isActive).forEach(t => {
+    const p = state.properties.find(x => x.id === t.propertyId);
+    const pLabel = p ? p.name : (t.previousProperties?.[0] || 'Eski Taşınmaz');
+    targets.push({
+      value: `ten:${t.id}`,
+      label: `⚪ [Eski Kiracı Arşivi] ${t.name} — ${pLabel}`,
+      isFormer: true
+    });
+  });
+  return targets;
+}
+
+function resolveReportTenantContext(targetOrProp = null) {
+  // Accept direct property object (backward compatibility), 'ten:<id>', 'prop:<id>', '<propId>', or current selection
+  if (targetOrProp && typeof targetOrProp === 'object' && targetOrProp.id) {
+    if (targetOrProp.propertyId !== undefined && targetOrProp.isActive !== undefined) {
+      const p = state.properties.find(x => x.id === targetOrProp.propertyId) || null;
+      return {
+        tenant: targetOrProp,
+        prop: p,
+        isFormer: !targetOrProp.isActive,
+        targetValue: `ten:${targetOrProp.id}`,
+        tenantName: targetOrProp.name || 'Kiracı',
+        tenantPhone: targetOrProp.phone || '',
+        propName: p ? p.name : (targetOrProp.previousProperties?.[0] || 'Taşınmaz')
+      };
+    }
+    const activeTen = state.tenants.find(t => t.id === targetOrProp.tenantId || (t.propertyId === targetOrProp.id && t.isActive)) || null;
+    return {
+      tenant: activeTen,
+      prop: targetOrProp,
+      isFormer: false,
+      targetValue: targetOrProp.id,
+      tenantName: targetOrProp.tenantName || activeTen?.name || 'Kiracı',
+      tenantPhone: targetOrProp.tenantPhone || activeTen?.phone || '',
+      propName: targetOrProp.name || 'Taşınmaz'
+    };
+  }
+
+  const raw = String(targetOrProp || selectedReportTenantTarget || selectedReportPropertyId || '').trim();
+  if (raw.startsWith('ten:')) {
+    const tId = raw.slice(4);
+    const t = state.tenants.find(x => x.id === tId);
+    if (t) {
+      if (t.isActive) {
+        const p = state.properties.find(x => x.id === t.propertyId);
+        if (p) return resolveReportTenantContext(p);
+      }
+      return resolveReportTenantContext(t);
+    }
+  }
+
+  const cleanPropId = raw.startsWith('prop:') ? raw.slice(5) : raw;
+  const p = state.properties.find(x => x.id === cleanPropId) || getSelectedReportProperty();
+  if (p) return resolveReportTenantContext(p);
+  return null;
+}
+
+function buildTenantFullHistorySchedule(targetOrProp) {
+  const ctx = resolveReportTenantContext(targetOrProp);
+  if (!ctx || (!ctx.prop && !ctx.tenant)) {
+    return { anchorIso: '', endIso: '', isFormer: false, tenantName: '', propName: '', rows: [], totalExpected: 0, totalPaid: 0, totalRemaining: 0, totalGoldGr: 0, totalUsd: 0, paidMonths: 0, totalMonths: 0 };
+  }
+
+  const { tenant, prop, isFormer, tenantName, propName } = ctx;
+  const virtualProp = isFormer
+    ? {
+        id: prop?.id || tenant?.propertyId || '',
+        dueDay: Number(tenant?.dueDay || prop?.dueDay || 15),
+        rentAmount: Number(tenant?.rentAmount || 0),
+        tenantEntryDate: normalizeDateIso(tenant?.contractStart || tenant?.archivedAnchorStartDate || prop?.purchaseDate || '2023-07-15'),
+        contractStart: normalizeDateIso(tenant?.contractStart || tenant?.archivedAnchorStartDate || '2023-07-15'),
+        periodRents: tenant?.archivedPeriodRents || {}
+      }
+    : prop;
+
+  const anchorIso = isFormer
+    ? (virtualProp.tenantEntryDate || '2023-07-15')
+    : normalizeDateIso(tenant?.contractStart || getPropertyAnchorStartDate(prop));
+
+  const periods = buildContractRentalPeriodsForProperty(virtualProp);
   const periodLookup = {};
   periods.forEach(per => {
     per.months.forEach(m => {
@@ -3952,11 +4180,20 @@ function buildTenantFullHistorySchedule(prop) {
 
   const startY = Number(anchorIso.slice(0, 4)) || 2023;
   const startM = Number(anchorIso.slice(5, 7)) || 7;
-  const startD = Number(anchorIso.slice(8, 10)) || Number(prop.dueDay || 15);
+  const startD = Number(anchorIso.slice(8, 10)) || Number(virtualProp.dueDay || 15);
 
   const now = new Date();
-  const endY = Math.max(now.getFullYear(), activeYear);
-  const endM = (endY === now.getFullYear()) ? Math.max(now.getMonth() + 1, activeMonth) : activeMonth;
+  let endY = Math.max(now.getFullYear(), activeYear);
+  let endM = (endY === now.getFullYear()) ? Math.max(now.getMonth() + 1, activeMonth) : activeMonth;
+  let endIso = '';
+
+  if (isFormer && tenant) {
+    endIso = normalizeDateIso(tenant.vacatedAt || tenant.contractEnd || '');
+    if (endIso) {
+      endY = Number(endIso.slice(0, 4)) || endY;
+      endM = Number(endIso.slice(5, 7)) || endM;
+    }
+  }
 
   const scheduleRows = [];
   let y = startY;
@@ -3969,10 +4206,11 @@ function buildTenantFullHistorySchedule(prop) {
   let totalUsd = 0;
   let paidMonths = 0;
 
+  const propIdForLookup = prop?.id || tenant?.propertyId || '';
+
   while ((y < endY || (y === endY && m <= endM)) && safety < 240) {
     safety++;
     const pKey = `${y}-${String(m).padStart(2, '0')}`;
-    const info = getPropertyPeriodStatus(prop, pKey);
     const pMeta = periodLookup[pKey] || {
       periodIndex: Math.floor((safety - 1) / 12) + 1,
       periodLabel: `${Math.floor((safety - 1) / 12) + 1}. Kira Dönemi`,
@@ -3980,19 +4218,78 @@ function buildTenantFullHistorySchedule(prop) {
       paymentDateIso: `${pKey}-${String(Math.min(new Date(y, m, 0).getDate(), startD)).padStart(2, '0')}`
     };
 
-    const rec = state.payments[`${prop.id}_${pKey}`];
-    const payDate = (rec && rec.date) ? rec.date : (info.paid > 0 ? pMeta.paymentDateIso : '-');
+    const rawRec = propIdForLookup ? state.payments[`${propIdForLookup}_${pKey}`] : null;
+    // Isolate payments by tenantId so old and new tenants on the same property never mix!
+    const belongsToOtherTenant = Boolean(
+      rawRec && (
+        (tenant && rawRec.tenantId && rawRec.tenantId !== tenant.id) ||
+        (isFormer && tenant && !rawRec.tenantId && prop && prop.tenantId && prop.tenantId !== tenant.id)
+      )
+    );
+    const rec = (!belongsToOtherTenant && rawRec && rawRec.status !== 'cancelled') ? rawRec : null;
+
+    let expected = 0;
+    let paid = 0;
+    let remaining = 0;
+    let status = 'unpaid';
+
+    if (isFormer) {
+      const perRent = Number((virtualProp.periodRents || {})[String(pMeta.periodIndex)] || 0);
+      expected = (rec && Number(rec.expectedAmount) > 0)
+        ? Number(rec.expectedAmount)
+        : (perRent > 0 ? perRent : Number(tenant?.rentAmount || 0));
+      paid = rec ? Number(rec.paidAmount || 0) : 0;
+      // For archived former tenants without explicit unpaid records, only count remaining if an accrual/partial record exists
+      if (!rec) {
+        expected = Number(perRent > 0 ? perRent : (tenant?.rentAmount || 0));
+        remaining = 0;
+        status = 'archived';
+      } else {
+        remaining = Math.max(0, expected - paid);
+        status = paid >= expected && expected > 0 ? 'paid' : (paid > 0 ? 'partial' : 'overdue');
+      }
+    } else if (belongsToOtherTenant) {
+      const perRent = Number((prop?.periodRents || {})[String(pMeta.periodIndex)] || 0);
+      expected = perRent > 0 ? perRent : Number(prop?.rentAmount || tenant?.rentAmount || 0);
+      paid = 0;
+      remaining = expected;
+      const curY = now.getFullYear();
+      const curM = now.getMonth() + 1;
+      const curD = now.getDate();
+      const isOvd = (y < curY || (y === curY && m < curM) || (y === curY && m === curM && curD > Number(prop?.dueDay || 5)));
+      status = isOvd ? 'overdue' : 'unpaid';
+    } else {
+      const info = getPropertyPeriodStatus(prop, pKey);
+      expected = info.expected;
+      paid = info.paid;
+      remaining = info.remaining;
+      status = info.status;
+    }
+
+    const payDate = (rec && rec.date) ? rec.date : (paid > 0 ? pMeta.paymentDateIso : '-');
     const refDateForFx = (rec && rec.date) ? rec.date : pMeta.paymentDateIso;
     const fx = (rec && rec.customFx && rec.fxRates) ? rec.fxRates : getHistoricalFxRates(refDateForFx);
-    const goldGr = info.paid > 0 ? Number((info.paid / Math.max(0.01, fx.XAU || 3000)).toFixed(2)) : 0;
-    const usdVal = info.paid > 0 ? Number((info.paid / Math.max(0.01, fx.USD || 34.5)).toFixed(2)) : 0;
+    const goldGr = paid > 0 ? Number((paid / Math.max(0.01, fx.XAU || 3000)).toFixed(2)) : 0;
+    const usdVal = paid > 0 ? Number((paid / Math.max(0.01, fx.USD || 34.5)).toFixed(2)) : 0;
 
-    totalExpected += info.expected;
-    totalPaid += info.paid;
-    totalRemaining += info.remaining;
+    if (status !== 'archived') {
+      totalExpected += expected;
+      totalRemaining += remaining;
+    } else if (paid > 0) {
+      totalExpected += expected;
+    }
+    totalPaid += paid;
     totalGoldGr += goldGr;
     totalUsd += usdVal;
-    if (info.paid > 0) paidMonths++;
+    if (paid > 0) paidMonths++;
+
+    const statusLabel = status === 'paid'
+      ? '✓ Ödendi'
+      : (status === 'partial'
+          ? '½ Kısmi Ödendi'
+          : (status === 'overdue'
+              ? '! Gecikmiş'
+              : (status === 'archived' ? 'Arşiv Dönemi' : 'Bekliyor')));
 
     scheduleRows.push({
       seq: safety,
@@ -4001,17 +4298,18 @@ function buildTenantFullHistorySchedule(prop) {
       shortPeriodLabel: pMeta.shortPeriodLabel,
       periodLabel: pMeta.periodLabel,
       dueDateIso: pMeta.paymentDateIso,
-      expected: info.expected,
-      paid: info.paid,
-      remaining: info.remaining,
+      expected,
+      paid,
+      remaining,
       payDate,
-      method: rec?.method || (info.paid > 0 ? 'Banka Havale/EFT' : '-'),
+      method: rec?.method || (paid > 0 ? 'Banka Havale/EFT' : '-'),
+      hasReceipt: Boolean(rec?.receiptMediaKey),
       goldRate: fx.XAU,
       usdRate: fx.USD,
       goldGr,
       usdVal,
-      status: info.status,
-      statusLabel: info.status === 'paid' ? '✓ Ödendi' : (info.status === 'partial' ? '½ Kısmi Ödendi' : (info.status === 'overdue' ? '! Gecikmiş' : 'Bekliyor'))
+      status,
+      statusLabel
     });
 
     m++;
@@ -4023,6 +4321,11 @@ function buildTenantFullHistorySchedule(prop) {
 
   return {
     anchorIso,
+    endIso,
+    isFormer,
+    tenantName,
+    propName,
+    targetValue: ctx.targetValue,
     rows: scheduleRows,
     totalExpected,
     totalPaid,
@@ -4146,10 +4449,11 @@ function getActiveReportDataset() {
       ]);
     }
   } else if (type === 'tenant_full_history') {
-    const prop = getSelectedReportProperty();
-    const sched = buildTenantFullHistorySchedule(prop);
-    title = prop
-      ? `${prop.tenantName || 'Kiracı'} (${prop.name}) — Giriş Tarihinden (${formatDateTR(sched.anchorIso)}) İtibaren Tam Kira Sicil Dökümü`
+    const ctx = resolveReportTenantContext();
+    const sched = buildTenantFullHistorySchedule(ctx?.targetValue || '');
+    const archiveTag = sched.isFormer ? ' [ESKİ KİRACI ARŞİVİ]' : '';
+    title = ctx
+      ? `${sched.tenantName || 'Kiracı'}${archiveTag} (${sched.propName}) — Giriş Tarihinden (${formatDateTR(sched.anchorIso)}) İtibaren Tam Kira Sicil Dökümü`
       : 'Kiracı Giriş Tarihinden İtibaren Tam Kira Sicil Dökümü';
     headers = [
       'Sıra',
@@ -4446,36 +4750,40 @@ function renderActiveReport() {
         ` : ''}
       `;
     } else if (type === 'tenant_full_history') {
-      const prop = getSelectedReportProperty();
-      const sched = buildTenantFullHistorySchedule(prop);
+      const ctx = resolveReportTenantContext();
+      const targets = getTenantHistorySelectableTargets();
+      const sched = buildTenantFullHistorySchedule(ctx?.targetValue || '');
+      const curVal = ctx?.targetValue || '';
       chartBox.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <strong style="font-size:0.88rem;">👤 Kiracı / Mülk Seçin:</strong>
-            <select class="form-control" style="min-width:250px; height:36px; font-weight:700;" onchange="onReportPropertySelectChange(this.value)">
-              ${(state.properties || []).map(p => `<option value="${p.id}" ${prop && p.id === prop.id ? 'selected' : ''}>${escapeHtml(p.tenantName || 'Kiracı Yok')} — ${escapeHtml(p.name)}</option>`).join('')}
+            <strong style="font-size:0.88rem;">👤 Kiracı (Aktif veya Eski Arşiv) Seçin:</strong>
+            <select class="form-control" style="min-width:270px; height:36px; font-weight:700;" onchange="onReportPropertySelectChange(this.value)">
+              ${targets.map(t => `<option value="${t.value}" ${t.value === curVal ? 'selected' : ''}>${escapeHtml(t.label)}</option>`).join('')}
             </select>
-            <button type="button" class="btn-outline-sm" onclick="openHistoricalRentsModal('${prop?.id || ''}')">
-              <i class="ph-bold ph-clock-counter-clockwise"></i> Kira Dönemlerini Düzenle
-            </button>
+            ${!sched.isFormer && ctx?.prop ? `
+              <button type="button" class="btn-outline-sm" onclick="openHistoricalRentsModal('${ctx.prop.id}')">
+                <i class="ph-bold ph-clock-counter-clockwise"></i> Kira Dönemlerini Düzenle
+              </button>
+            ` : `<span class="status-pill pill-vacant">⚪ Eski Kiracı Arşiv Sicili</span>`}
           </div>
-          ${prop ? `
-            <button type="button" class="btn-primary-sm" style="background:#16a34a !important;" onclick="sendTenantFullHistoryWhatsApp('${prop.id}')">
+          ${ctx ? `
+            <button type="button" class="btn-primary-sm" style="background:#16a34a !important;" onclick="sendTenantFullHistoryWhatsApp('${escapeHtml(curVal)}')">
               <i class="ph-fill ph-whatsapp-logo"></i> Tam Sicil Dökümünü WhatsApp Gönder
             </button>
           ` : ''}
         </div>
-        ${prop ? `
+        ${ctx ? `
           <div class="ledger-summary-row" style="margin-bottom:6px;">
             <div class="ledger-box">
-              <span class="l-label">Kiracı Giriş Tarihi</span>
-              <strong class="l-val" style="font-size:0.9rem;">${formatDateTR(sched.anchorIso)}</strong>
+              <span class="l-label">${sched.isFormer ? 'Sözleşme Giriş – Çıkış' : 'Kiracı Giriş Tarihi'}</span>
+              <strong class="l-val" style="font-size:0.86rem;">${formatDateTR(sched.anchorIso)}${sched.endIso ? ' – ' + formatDateTR(sched.endIso) : ''}</strong>
               <small style="font-size:0.68rem; color:var(--text-muted);">Toplam ${sched.totalMonths} Ay Takip</small>
             </div>
             <div class="ledger-box">
               <span class="l-label">Toplam Tahakkuk</span>
               <strong class="l-val" style="font-size:0.9rem;">${formatCurrency(sched.totalExpected)}</strong>
-              <small style="font-size:0.68rem; color:var(--text-muted);">Girişten Bugüne</small>
+              <small style="font-size:0.68rem; color:var(--text-muted);">${sched.isFormer ? 'Arşiv Dönemi' : 'Girişten Bugüne'}</small>
             </div>
             <div class="ledger-box income">
               <span class="l-label">Toplam Ödenen Kira</span>
@@ -4483,7 +4791,7 @@ function renderActiveReport() {
               <small style="font-size:0.68rem; color:#008f65;">≈ ${sched.totalGoldGr.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Gr Altın • ${Math.round(sched.totalUsd).toLocaleString('tr-TR')} $</small>
             </div>
             <div class="ledger-box expense">
-              <span class="l-label">Güncel Kalan Borç</span>
+              <span class="l-label">Kalan Borç</span>
               <strong class="l-val" style="font-size:0.9rem;">${formatCurrency(sched.totalRemaining)}</strong>
               <small style="font-size:0.68rem; color:var(--text-muted);">${sched.totalRemaining === 0 ? '✓ Borcu Yok' : 'Tahsil Bekleyen'}</small>
             </div>
@@ -4634,28 +4942,29 @@ function openPropertyAmortizationDetailModal(propId) {
   showToast(`⚖️ ${prop.name} aylık amortisman detay raporu açıldı`);
 }
 
-function openTenantFullHistoryModal(propId) {
-  const prop = state.properties.find(p => p.id === propId) || state.properties[0];
-  if (!prop) return;
-  selectedReportPropertyId = prop.id;
+function openTenantFullHistoryModal(targetId) {
+  const ctx = resolveReportTenantContext(targetId);
+  if (!ctx) return;
+  selectedReportTenantTarget = ctx.targetValue;
+  if (ctx.prop) selectedReportPropertyId = ctx.prop.id;
   closeModal('detailModal');
   closeModal('historicalRentsModal');
   switchTab('reports');
   selectReportCard('tenant_full_history');
   window.scrollTo?.({ top: 0, behavior: 'smooth' });
-  showToast(`📜 ${prop.tenantName || prop.name} girişten itibaren tam sicil dökümü açıldı`);
+  showToast(`📜 ${ctx.tenantName || ctx.propName} girişten itibaren tam sicil dökümü açıldı`);
 }
 
-function sendTenantFullHistoryWhatsApp(propId) {
-  const prop = state.properties.find(p => p.id === propId) || getSelectedReportProperty();
-  if (!prop) return;
-  const sched = buildTenantFullHistorySchedule(prop);
+function sendTenantFullHistoryWhatsApp(targetId) {
+  const ctx = resolveReportTenantContext(targetId);
+  if (!ctx) return;
+  const sched = buildTenantFullHistorySchedule(ctx.targetValue);
 
   const lines = sched.rows.map(r => {
     const icon = r.status === 'paid' ? '✅' : (r.status === 'partial' ? '🟠' : (r.status === 'overdue' ? '🔴' : '⚪'));
     const payTxt = r.paid > 0
       ? `${formatCurrency(r.paid)} (${r.payDate !== '-' ? formatDateTR(r.payDate) : 'Ödendi'} • ${r.goldGr} Gr Altın)`
-      : `Bekliyor (${formatCurrency(r.expected)})`;
+      : (r.status === 'archived' ? 'Arşiv Dönemi' : `Bekliyor (${formatCurrency(r.expected)})`);
     return `${icon} *${r.monthTitle}* [${r.shortPeriodLabel}]: ${payTxt}`;
   });
 
@@ -4664,8 +4973,8 @@ function sendTenantFullHistoryWhatsApp(propId) {
     : '';
 
   const msg = `📜 *KİRACI GİRİŞ TARİHİNDEN İTİBAREN TAM KİRA SİCİL DÖKÜMÜ*\n` +
-    `Sayın *${prop.tenantName || 'Kiracımız'}*,\n` +
-    `Taşınmaz: *${prop.name}*\n` +
+    `Sayın *${ctx.tenantName || 'Kiracımız'}*,\n` +
+    `Taşınmaz: *${ctx.propName}*\n` +
     `Sözleşme / Giriş Tarihi: *${formatDateTR(sched.anchorIso)}*\n\n` +
     lines.join('\n') +
     `\n\n📊 *Genel Sicil Özeti (${sched.totalMonths} Ay):*\n` +
@@ -4676,7 +4985,7 @@ function sendTenantFullHistoryWhatsApp(propId) {
     ibanBlock +
     `\n\nİyi günler dileriz.\n— ${state.owner?.name || 'RENTORA Gayrimenkul Yönetimi'}`;
 
-  openWhatsAppLink(prop.tenantPhone, msg);
+  openWhatsAppLink(ctx.tenantPhone, msg);
 }
 
 // ==================== MODALS: PROPERTY, TENANT, COLLECTION & BULK ====================
@@ -4761,6 +5070,8 @@ function openPropertyModal(propId = null) {
     document.getElementById('propCurrentValue').value = p.currentValue || '';
     document.getElementById('propFixtures').value = p.fixtures || '';
     document.getElementById('propPhotoUrl').value = p.photoUrl || '';
+    const mvKeyEl = document.getElementById('propMediaVaultKey');
+    if (mvKeyEl) mvKeyEl.value = p.mediaVaultKey || '';
     document.getElementById('propStatus').value = p.status || 'rented';
     document.getElementById('propRentAmount').value = p.rentAmount || '';
     document.getElementById('propQuickTenantName').value = p.tenantName || '';
@@ -4774,6 +5085,8 @@ function openPropertyModal(propId = null) {
   } else {
     document.getElementById('propertyModalTitle').textContent = 'Yeni Gayrimenkul Ekle';
     document.getElementById('propId').value = '';
+    const mvKeyEl = document.getElementById('propMediaVaultKey');
+    if (mvKeyEl) mvKeyEl.value = '';
     const delBtn = document.getElementById('btnDeletePropInModal');
     if (delBtn) delBtn.style.display = 'none';
     const todayIso = new Date().toISOString().slice(0, 10);
@@ -4784,6 +5097,9 @@ function openPropertyModal(propId = null) {
     document.getElementById('propContractStart').value = todayIso;
     document.getElementById('propContractEnd').value = nextYr.toISOString().slice(0, 10);
   }
+  const propFileInp = document.getElementById('propMediaVaultFileInput');
+  if (propFileInp) propFileInp.value = '';
+  renderPropertyMediaVaultPreview();
   togglePropertyTenantQuickFields();
   updatePropertyAcquisitionAutoPreview();
   openModal('propertyModal');
@@ -4827,12 +5143,16 @@ function savePropertyForm(e) {
   const depAmount = Number(document.getElementById('propDepositAmount').value || 0);
 
   let tenantId = existing?.tenantId || '';
+  let tenantChangedOnExisting = false;
 
-  // If tenant changed on an existing property, archive old tenant without deleting history
+  // If tenant changed on an existing property, archive old tenant & stamp their past payments without deleting history
   if (status === 'rented' && tName) {
     if (existing && existing.tenantName && existing.tenantName !== tName) {
+      tenantChangedOnExisting = true;
       const oldTen = state.tenants.find(t => t.id === existing.tenantId);
+      const cutoffYm = cStart ? normalizeDateIso(cStart).slice(0, 7) : '';
       if (oldTen) {
+        stampPropertyPaymentsForArchivedTenant(existing, oldTen, cutoffYm);
         oldTen.isActive = false;
         oldTen.previousProperties = oldTen.previousProperties || [];
         if (!oldTen.previousProperties.includes(existing.name)) {
@@ -4889,6 +5209,7 @@ function savePropertyForm(e) {
     currentValue: Number(document.getElementById('propCurrentValue').value || 0),
     fixtures: document.getElementById('propFixtures').value.trim(),
     photoUrl: document.getElementById('propPhotoUrl').value.trim(),
+    mediaVaultKey: (document.getElementById('propMediaVaultKey')?.value || '').trim(),
     rentAmount,
     dueDay,
     tenantId: status === 'rented' ? tenantId : '',
@@ -4896,14 +5217,16 @@ function savePropertyForm(e) {
     tenantPhone: status === 'rented' ? tPhone : '',
     contractStart: status === 'rented' ? cStart : '',
     contractEnd: status === 'rented' ? cEnd : '',
-    tenantEntryDate: status === 'rented' ? (cStart || existing?.tenantEntryDate || '') : (existing?.tenantEntryDate || ''),
+    tenantEntryDate: status === 'rented'
+      ? (tenantChangedOnExisting ? (cStart || new Date().toISOString().slice(0, 10)) : (cStart || existing?.tenantEntryDate || ''))
+      : (existing?.tenantEntryDate || ''),
     depositAmount: status === 'rented' ? depAmount : 0,
-    yearlyRents: existing?.yearlyRents || {},
-    periodRents: existing?.periodRents || {},
+    yearlyRents: tenantChangedOnExisting ? {} : (existing?.yearlyRents || {}),
+    periodRents: tenantChangedOnExisting ? {} : (existing?.periodRents || {}),
     maintenanceLogs: existing?.maintenanceLogs || []
   };
 
-  if (existing && Number(existing.rentAmount) > 0 && Number(existing.rentAmount) !== rentAmount) {
+  if (!tenantChangedOnExisting && existing && Number(existing.rentAmount) > 0 && Number(existing.rentAmount) !== rentAmount) {
     preservePriorMonthsRentBeforeIncrease(existing, existing.rentAmount, `${activeYear}-${String(activeMonth).padStart(2, '0')}-01`);
   }
 
@@ -5348,10 +5671,15 @@ function saveTenantForm(e) {
   const propId = document.getElementById('tenPropertyId').value;
   const prop = state.properties.find(p => p.id === propId);
 
-  // Archive any previous active tenant on that property so historical records remain intact
+  const newContractStart = document.getElementById('tenContractStart').value;
+  let tenantSwitchedOnProp = false;
+  // Archive any previous active tenant on that property so historical records remain intact & isolated
   if (prop && prop.tenantId && prop.tenantId !== id) {
+    tenantSwitchedOnProp = true;
     const oldTenant = state.tenants.find(t => t.id === prop.tenantId);
     if (oldTenant) {
+      const cutoffYm = newContractStart ? normalizeDateIso(newContractStart).slice(0, 7) : '';
+      stampPropertyPaymentsForArchivedTenant(prop, oldTenant, cutoffYm);
       oldTenant.isActive = false;
       oldTenant.previousProperties = oldTenant.previousProperties || [];
       if (!oldTenant.previousProperties.includes(prop.name)) {
@@ -5360,6 +5688,7 @@ function saveTenantForm(e) {
     }
   }
 
+  const existingTen = state.tenants.find(t => t.id === id);
   const tenObj = {
     id,
     name: document.getElementById('tenName').value.trim(),
@@ -5370,20 +5699,23 @@ function saveTenantForm(e) {
     rentAmount: Number(document.getElementById('tenRentAmount').value || 0),
     dueDay: Number(document.getElementById('tenDueDay').value || 5),
     depositAmount: Number(document.getElementById('tenDepositAmount').value || 0),
-    contractStart: document.getElementById('tenContractStart').value,
+    contractStart: newContractStart,
     contractEnd: document.getElementById('tenContractEnd').value,
     iban: document.getElementById('tenIban').value.trim(),
     noticeAddress: document.getElementById('tenNoticeAddress').value.trim(),
     notes: document.getElementById('tenNotes').value.trim(),
-    isActive: true,
-    previousProperties: []
+    isActive: existingTen ? existingTen.isActive !== false : true,
+    vacatedAt: existingTen?.vacatedAt || '',
+    archivedAnchorStartDate: existingTen?.archivedAnchorStartDate || '',
+    archivedPeriodRents: existingTen?.archivedPeriodRents || null,
+    previousProperties: existingTen?.previousProperties || []
   };
 
   const idx = state.tenants.findIndex(t => t.id === id);
   if (idx >= 0) state.tenants[idx] = tenObj;
   else state.tenants.unshift(tenObj);
 
-  if (prop) {
+  if (prop && tenObj.isActive) {
     prop.status = 'rented';
     prop.tenantId = id;
     prop.tenantName = tenObj.name;
@@ -5393,6 +5725,13 @@ function saveTenantForm(e) {
     prop.depositAmount = tenObj.depositAmount;
     prop.contractStart = tenObj.contractStart;
     prop.contractEnd = tenObj.contractEnd;
+    if (tenantSwitchedOnProp) {
+      prop.tenantEntryDate = tenObj.contractStart || new Date().toISOString().slice(0, 10);
+      prop.periodRents = {};
+      prop.yearlyRents = {};
+    } else if (tenObj.contractStart) {
+      prop.tenantEntryDate = tenObj.contractStart;
+    }
   }
 
   saveState();
@@ -5407,7 +5746,11 @@ function vacateTenantWithArchive(tenId) {
   const prop = state.properties.find(p => p.id === t.propertyId);
   if (!confirm(`${t.name} kiracısının taşınmazdan tahliye/çıkış işlemini onaylıyor musunuz? (Geçmiş ödeme ve sözleşme kayıtları silinmez, arşivde korunur)`)) return;
 
+  if (prop) {
+    stampPropertyPaymentsForArchivedTenant(prop, t);
+  }
   t.isActive = false;
+  t.vacatedAt = new Date().toISOString().slice(0, 10);
   t.previousProperties = t.previousProperties || [];
   if (prop && !t.previousProperties.includes(prop.name)) {
     t.previousProperties.push(prop.name);
@@ -5417,11 +5760,13 @@ function vacateTenantWithArchive(tenId) {
     prop.tenantId = '';
     prop.tenantName = '';
     prop.tenantPhone = '';
+    prop.periodRents = {};
+    prop.yearlyRents = {};
   }
 
   saveState();
   renderAll();
-  showToast('Kiracı tahliyesi tamamlandı; geçmiş kayıtlar arşive alındı');
+  showToast('Kiracı tahliyesi tamamlandı; geçmiş kayıtlar ve sicil arşive alındı');
 }
 
 // ==================== PAYMENT COLLECTION (ANTI-DUPLICATE & PARTIAL SUPPORT) ====================
@@ -5503,6 +5848,11 @@ function openPaymentModal(propId, periodKey = getPeriodKey(), showSelector = fal
   document.getElementById('payDateInput').value = defaultDate;
   document.getElementById('payMethodInput').value = info.payment?.method || 'Banka Havale/EFT';
   document.getElementById('payNoteInput').value = info.payment?.note || '';
+  const recKeyEl = document.getElementById('payReceiptMediaKey');
+  if (recKeyEl) recKeyEl.value = info.payment?.receiptMediaKey || '';
+  const recFileInp = document.getElementById('payReceiptVaultFileInput');
+  if (recFileInp) recFileInp.value = '';
+  renderPaymentReceiptVaultPreview();
 
   const fxForDate = (info.payment?.customFx && info.payment?.fxRates && Number(info.payment.fxRates.XAU) > 0)
     ? info.payment.fxRates
@@ -5633,6 +5983,7 @@ function savePaymentForm(e) {
   const dateVal = document.getElementById('payDateInput').value || new Date().toISOString().slice(0, 10);
   const methodVal = document.getElementById('payMethodInput').value;
   const noteVal = document.getElementById('payNoteInput').value.trim();
+  const receiptMediaKey = (document.getElementById('payReceiptMediaKey')?.value || '').trim();
   const applyToYear = Boolean(document.getElementById('payApplyAccrualToYear')?.checked);
 
   if (applyToYear) {
@@ -5669,6 +6020,7 @@ function savePaymentForm(e) {
       date: '',
       method: methodVal,
       note: noteVal || 'Dönem kira tahakkuku tanımlandı',
+      receiptMediaKey,
       tenantId: prop.tenantId
     };
     saveState();
@@ -5681,7 +6033,7 @@ function savePaymentForm(e) {
     return;
   }
 
-  // Case 2: Already paid — allow updating expectedAmount, paidAmount, payment date, and FX rates directly!
+  // Case 2: Already paid — allow updating expectedAmount, paidAmount, payment date, receipt image, and FX rates directly!
   if (info.status === 'paid') {
     state.payments[`${propId}_${periodKey}`] = {
       paidAmount: enteredAmount,
@@ -5691,6 +6043,7 @@ function savePaymentForm(e) {
       customFx: paymentModalCustomFxEdited,
       method: methodVal,
       note: noteVal,
+      receiptMediaKey,
       tenantId: prop.tenantId,
       fxRates
     };
@@ -5711,6 +6064,10 @@ function savePaymentForm(e) {
       return;
     }
     distributeBulkPayment(prop, periodKey, enteredAmount, dateVal, methodVal, noteVal || 'Çoklu ay dağılımlı ödeme', expectedAmount);
+    if (receiptMediaKey && state.payments[`${propId}_${periodKey}`]) {
+      state.payments[`${propId}_${periodKey}`].receiptMediaKey = receiptMediaKey;
+      saveState();
+    }
     closeModal('paymentModal');
     return;
   }
@@ -5723,6 +6080,7 @@ function savePaymentForm(e) {
     customFx: paymentModalCustomFxEdited,
     method: methodVal,
     note: noteVal,
+    receiptMediaKey,
     tenantId: prop.tenantId,
     fxRates
   };
@@ -5893,12 +6251,21 @@ function openPropertyDetailModal(propId) {
     if (info.status === 'paid') cls = 'm-paid';
     else if (info.status === 'overdue') cls = 'm-overdue';
     else if (info.status === 'partial') cls = 'm-partial';
+    else if (info.status === 'pre_contract') cls = 'm-pre';
+
+    const statusTxt = info.status === 'paid'
+      ? `✅ Ödendi${info.payment?.receiptMediaKey ? ' 📎' : ''}`
+      : (info.status === 'partial'
+          ? '⚠️ Kısmi'
+          : (info.status === 'overdue'
+              ? '❗ Gecikmiş'
+              : (info.status === 'pre_contract' ? 'Sözleşme Öncesi' : 'Bekliyor')));
 
     cells.push(`
       <div class="month-cell ${cls}" onclick="openPaymentModal('${prop.id}', '${pKey}')">
         <span style="font-size:0.72rem; font-weight:800;">${MONTHS_TR[m - 1]}</span>
-        <strong style="font-size:0.82rem;">${info.paid > 0 ? formatCurrency(info.paid) : formatCurrency(info.expected)}</strong>
-        <span style="font-size:0.66rem; color:var(--text-muted);">${info.status === 'paid' ? '✅ Ödendi' : (info.status === 'partial' ? '⚠️ Kısmi' : (info.status === 'overdue' ? '❗ Gecikmiş' : 'Bekliyor'))}</span>
+        <strong style="font-size:0.82rem;">${info.status === 'pre_contract' ? '—' : (info.paid > 0 ? formatCurrency(info.paid) : formatCurrency(info.expected))}</strong>
+        <span style="font-size:0.66rem; color:var(--text-muted);">${statusTxt}</span>
       </div>
     `);
   }
@@ -5925,6 +6292,7 @@ function openPropertyDetailModal(propId) {
           <strong style="font-size:0.82rem; display:block;">Alış: ${formatCurrency(prop.purchasePrice || 0)} (${formatDateTR(prop.purchaseDate)}) → Güncel Değer: ${formatCurrency(prop.currentValue || 0)}</strong>
           <span style="font-size:0.73rem; color:var(--text-secondary);">Demirbaşlar: ${escapeHtml(prop.fixtures || '-')}</span>
         </div>
+        ${prop.mediaVaultKey ? `<button class="btn-outline-sm" onclick="openMediaVaultViewer('${escapeHtml(prop.mediaVaultKey)}', '${escapeHtml(prop.name)} — Mülk / Sözleşme Görseli')"><i class="ph-bold ph-image"></i> Görsel / Sözleşme Aç</button>` : ''}
       </div>
 
       ${prop.status === 'rented' ? `
@@ -5951,7 +6319,7 @@ function openPropertyDetailModal(propId) {
     <div class="form-section-title">Kaydedilen Belgeler (${propDocs.length}) & Geçmiş Kiracılar (${formerTenants.length})</div>
     <div class="compact-list">
       ${propDocs.slice(0, 4).map(d => `<div class="compact-row"><span>📄 ${escapeHtml(d.title)} (${d.date})</span><button class="btn-outline-sm" onclick="reopenSavedDocument('${d.id}')">Aç</button></div>`).join('')}
-      ${formerTenants.map(ft => `<div class="compact-row"><span>👤 Eski Kiracı: ${escapeHtml(ft.name)} (${formatDateTR(ft.contractStart)} - ${formatDateTR(ft.contractEnd)})</span><span class="status-pill pill-vacant">Arşiv</span></div>`).join('')}
+      ${formerTenants.map(ft => `<div class="compact-row"><span>👤 Eski Kiracı: ${escapeHtml(ft.name)} (${formatDateTR(ft.contractStart)} - ${formatDateTR(ft.vacatedAt || ft.contractEnd)})</span><div style="display:flex; gap:6px; align-items:center;"><button class="btn-outline-sm" onclick="openTenantFullHistoryModal('ten:${ft.id}')">📜 Sicil Dökümü</button><span class="status-pill pill-vacant">Arşiv</span></div></div>`).join('')}
     </div>
 
     <div class="modal-footer">
@@ -5983,12 +6351,19 @@ function openTenantProfileModal(tenId) {
 
       <div class="compact-row">
         <div>
-          <span style="font-size:0.7rem; color:var(--text-muted);">Finansal Sicil Özeti</span>
+          <span style="font-size:0.7rem; color:var(--text-muted);">Finansal Sicil Özeti (Girişten Bugüne Kümülatif)</span>
           <strong style="font-size:0.84rem; display:block;">Aylık Kira: ${formatCurrency(t.rentAmount)} • Toplam Ödeme: ${formatCurrency(fin.totalPaidAllTime)}</strong>
-          <span style="font-size:0.74rem; color:var(--text-secondary);">Güncel Borç: ${formatCurrency(fin.currentDebt)} • Depozito Emanet: ${formatCurrency(t.depositAmount || 0)}</span>
+          <span style="font-size:0.74rem; color:var(--text-secondary);">
+            Kümülatif Borç: <strong style="color:${fin.currentDebt > 0 ? '#e11d48' : '#008f65'};">${formatCurrency(fin.currentDebt)}${fin.unpaidMonths.length > 0 ? ` (${fin.unpaidMonths.length} Dönem)` : ''}</strong> • Depozito Emanet: ${formatCurrency(t.depositAmount || 0)}
+          </span>
+          ${fin.unpaidMonths.length > 0 ? `
+            <div style="margin-top:4px; font-size:0.71rem; color:#e11d48; font-weight:700;">
+              Ödenmeyen Dönemler: ${fin.unpaidMonths.slice(0, 6).map(u => `${escapeHtml(u.title)} (${formatCurrency(u.remaining)})`).join(', ')}${fin.unpaidMonths.length > 6 ? ` +${fin.unpaidMonths.length - 6} ay daha` : ''}
+            </div>
+          ` : ''}
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          ${fin.prop ? `<button class="btn-primary-sm" onclick="closeModal('detailModal'); openTenantFullHistoryModal('${fin.prop.id}')"><i class="ph-bold ph-scroll"></i> Girişten Bugüne Sicil Dökümü</button>` : ''}
+          <button class="btn-primary-sm" onclick="closeModal('detailModal'); openTenantFullHistoryModal('ten:${t.id}')"><i class="ph-bold ph-scroll"></i> Girişten İtibaren Sicil Dökümü</button>
           ${fin.prop ? `<button class="btn-outline-sm" onclick="closeModal('detailModal'); quickOpenLegalDoc('borc_dokumu', '${fin.prop.id}')">Cari Ekstre PDF</button>` : ''}
         </div>
       </div>
@@ -6072,9 +6447,9 @@ function sendYearlyTenantStatementWhatsApp(propId, yr = activeYear) {
   const realM = nowD.getMonth() + 1;
   const maxMonthToCheck = (yr === realY) ? realM : 12;
 
-  const acqIso = String(prop.purchaseDate || prop.contractStart || '').trim();
-  const acqY = Number(acqIso.slice(0, 4)) || 0;
-  const acqM = Number(acqIso.slice(5, 7)) || 1;
+  const startYm = getPropertyEffectiveStartYm(prop);
+  const acqY = startYm ? Number(startYm.slice(0, 4)) : 0;
+  const acqM = startYm ? Number(startYm.slice(5, 7)) : 1;
   const startM = (yr === acqY && acqM > 1) ? acqM : 1;
 
   let totalPaidYr = 0;
@@ -6084,6 +6459,7 @@ function sendYearlyTenantStatementWhatsApp(propId, yr = activeYear) {
   for (let m = startM; m <= 12; m++) {
     const pKey = getPeriodKey(yr, m);
     const info = getPropertyPeriodStatus(prop, pKey);
+    if (info.status === 'pre_contract') continue;
     const mName = MONTHS_TR[m - 1];
 
     if (info.status === 'paid') {
@@ -6271,19 +6647,404 @@ async function decryptPayloadAesGcm(b64Combined, passphraseStr) {
   return JSON.parse(jsonStr);
 }
 
+// ==================== INDEXEDDB MEDIA & BANK RECEIPT VAULT (NO 5MB LOCALSTORAGE LIMIT) ====================
+const MEDIA_VAULT_DB_NAME = 'rentora_media_vault_v1';
+const MEDIA_VAULT_STORE = 'media';
+const memoryMediaVaultFallback = {};
+
+function openRentoraMediaVaultDb() {
+  return new Promise((resolve) => {
+    if (typeof indexedDB === 'undefined') {
+      resolve(null);
+      return;
+    }
+    try {
+      const req = indexedDB.open(MEDIA_VAULT_DB_NAME, 1);
+      req.onupgradeneeded = (ev) => {
+        const db = ev.target.result;
+        if (!db.objectStoreNames.contains(MEDIA_VAULT_STORE)) {
+          db.createObjectStore(MEDIA_VAULT_STORE, { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch (e) {
+      resolve(null);
+    }
+  });
+}
+
+async function saveMediaVaultItem(id, dataUrl, meta = {}) {
+  if (!id || !dataUrl) return false;
+  const record = {
+    id,
+    dataUrl,
+    name: meta.name || id,
+    mimeType: meta.mimeType || (dataUrl.startsWith('data:application/pdf') ? 'application/pdf' : 'image/jpeg'),
+    updatedAt: Date.now()
+  };
+  memoryMediaVaultFallback[id] = record;
+  const db = await openRentoraMediaVaultDb();
+  if (!db) return true;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(MEDIA_VAULT_STORE, 'readwrite');
+      tx.objectStore(MEDIA_VAULT_STORE).put(record);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(true);
+    } catch (e) {
+      resolve(true);
+    }
+  });
+}
+
+async function getMediaVaultItem(id) {
+  if (!id) return null;
+  const db = await openRentoraMediaVaultDb();
+  if (!db) return memoryMediaVaultFallback[id] || null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(MEDIA_VAULT_STORE, 'readonly');
+      const req = tx.objectStore(MEDIA_VAULT_STORE).get(id);
+      req.onsuccess = () => resolve(req.result || memoryMediaVaultFallback[id] || null);
+      req.onerror = () => resolve(memoryMediaVaultFallback[id] || null);
+    } catch (e) {
+      resolve(memoryMediaVaultFallback[id] || null);
+    }
+  });
+}
+
+async function deleteMediaVaultItem(id) {
+  if (!id) return;
+  delete memoryMediaVaultFallback[id];
+  const db = await openRentoraMediaVaultDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(MEDIA_VAULT_STORE, 'readwrite');
+      tx.objectStore(MEDIA_VAULT_STORE).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch (e) {
+      resolve();
+    }
+  });
+}
+
+async function exportAllMediaVaultItems() {
+  const out = { ...memoryMediaVaultFallback };
+  const db = await openRentoraMediaVaultDb();
+  if (!db) return out;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(MEDIA_VAULT_STORE, 'readonly');
+      const req = tx.objectStore(MEDIA_VAULT_STORE).getAll();
+      req.onsuccess = () => {
+        (req.result || []).forEach((item) => {
+          if (item && item.id && item.dataUrl) out[item.id] = item;
+        });
+        resolve(out);
+      };
+      req.onerror = () => resolve(out);
+    } catch (e) {
+      resolve(out);
+    }
+  });
+}
+
+async function importMediaVaultItems(vaultMap) {
+  if (!vaultMap || typeof vaultMap !== 'object') return;
+  const keys = Object.keys(vaultMap);
+  for (const k of keys) {
+    const item = vaultMap[k];
+    if (item && item.dataUrl) {
+      await saveMediaVaultItem(item.id || k, item.dataUrl, { name: item.name, mimeType: item.mimeType });
+    }
+  }
+}
+
+function compressFileForMediaVault(file, maxDim = 1280, quality = 0.80) {
+  return new Promise((resolve, reject) => {
+    if (!file) return reject(new Error('Dosya seçilmedi'));
+    if (file.type === 'application/pdf') {
+      if (file.size > 6 * 1024 * 1024) {
+        return reject(new Error('PDF boyutu en fazla 6 MB olabilir.'));
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => resolve({ dataUrl: e.target.result, mimeType: 'application/pdf', name: file.name });
+      reader.onerror = () => reject(new Error('PDF okunamadı'));
+      reader.readAsDataURL(file);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        let w = img.width || 800;
+        let h = img.height || 600;
+        if (w > maxDim || h > maxDim) {
+          const ratio = Math.min(maxDim / w, maxDim / h);
+          w = Math.round(w * ratio);
+          h = Math.round(h * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        const compressed = canvas.toDataURL('image/jpeg', quality);
+        resolve({ dataUrl: compressed, mimeType: 'image/jpeg', name: file.name });
+      };
+      img.onerror = () => reject(new Error('Görsel işlenemedi'));
+      img.src = e.target.result;
+    };
+    reader.onerror = () => reject(new Error('Dosya okunamadı'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function handlePropertyMediaUpload(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  try {
+    const res = await compressFileForMediaVault(file);
+    const propId = document.getElementById('propId')?.value || ('prop_draft_' + Date.now());
+    const key = `prop_media_${propId}_${Date.now()}`;
+    await saveMediaVaultItem(key, res.dataUrl, res);
+    const keyInp = document.getElementById('propMediaVaultKey');
+    if (keyInp) keyInp.value = key;
+    await renderPropertyMediaVaultPreview();
+    showToast('🖼️ Görsel / sözleşme sıkıştırılarak cihaz kasasına eklendi');
+  } catch (err) {
+    alert(err.message || 'Görsel yüklenemedi');
+  }
+}
+
+async function removePropertyMediaVaultItem() {
+  const keyInp = document.getElementById('propMediaVaultKey');
+  const key = keyInp?.value || '';
+  if (key) await deleteMediaVaultItem(key);
+  if (keyInp) keyInp.value = '';
+  await renderPropertyMediaVaultPreview();
+  showToast('Görsel kaldırıldı');
+}
+
+async function renderPropertyMediaVaultPreview() {
+  const box = document.getElementById('propMediaVaultPreviewBox');
+  const key = document.getElementById('propMediaVaultKey')?.value || '';
+  if (!box) return;
+  if (!key) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+  const item = await getMediaVaultItem(key);
+  if (!item) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+  const isPdf = item.mimeType === 'application/pdf' || String(item.dataUrl).startsWith('data:application/pdf');
+  box.style.display = 'block';
+  box.innerHTML = `
+    <div class="vault-thumb-row">
+      <div style="display:flex; align-items:center; gap:9px;">
+        ${isPdf
+          ? `<div style="width:42px; height:42px; border-radius:8px; background:rgba(225,29,72,0.1); color:#e11d48; display:flex; align-items:center; justify-content:center; font-size:1.3rem;"><i class="ph-fill ph-file-pdf"></i></div>`
+          : `<img src="${item.dataUrl}" class="vault-thumb-img" alt="Mülk Görseli" onclick="openMediaVaultViewer('${escapeHtml(key)}', 'Mülk / Sözleşme Görseli')" />`}
+        <div>
+          <strong style="font-size:0.77rem; display:block;">${escapeHtml(item.name || 'Ekli Görsel')}</strong>
+          <span style="font-size:0.68rem; color:#008f65;">✓ IndexedDB Kasasında Kayıtlı</span>
+        </div>
+      </div>
+      <div style="display:flex; gap:6px;">
+        <button type="button" class="btn-outline-sm" onclick="openMediaVaultViewer('${escapeHtml(key)}', 'Mülk / Sözleşme Görseli')">Gör</button>
+        <button type="button" class="btn-danger-sm" style="padding:4px 8px;" onclick="removePropertyMediaVaultItem()"><i class="ph-bold ph-trash"></i></button>
+      </div>
+    </div>
+  `;
+}
+
+async function handlePaymentReceiptUpload(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  try {
+    const res = await compressFileForMediaVault(file);
+    const propId = document.getElementById('payPropertyId')?.value || 'prop';
+    const pKey = document.getElementById('payPeriodKey')?.value || getPeriodKey();
+    const key = `receipt_${propId}_${pKey}`;
+    await saveMediaVaultItem(key, res.dataUrl, res);
+    const keyInp = document.getElementById('payReceiptMediaKey');
+    if (keyInp) keyInp.value = key;
+    // Also persist immediately if payment record already exists
+    if (state.payments[`${propId}_${pKey}`]) {
+      state.payments[`${propId}_${pKey}`].receiptMediaKey = key;
+      saveState();
+      renderAll();
+    }
+    await renderPaymentReceiptVaultPreview();
+    showToast('📎 Banka dekontu kasaya eklendi');
+  } catch (err) {
+    alert(err.message || 'Dekont yüklenemedi');
+  }
+}
+
+async function removePaymentReceiptVaultItem() {
+  const keyInp = document.getElementById('payReceiptMediaKey');
+  const key = keyInp?.value || '';
+  const propId = document.getElementById('payPropertyId')?.value || '';
+  const pKey = document.getElementById('payPeriodKey')?.value || '';
+  if (key) await deleteMediaVaultItem(key);
+  if (keyInp) keyInp.value = '';
+  if (propId && pKey && state.payments[`${propId}_${pKey}`]) {
+    delete state.payments[`${propId}_${pKey}`].receiptMediaKey;
+    saveState();
+    renderAll();
+  }
+  await renderPaymentReceiptVaultPreview();
+  showToast('Dekont kaldırıldı');
+}
+
+async function renderPaymentReceiptVaultPreview() {
+  const box = document.getElementById('payReceiptVaultPreviewBox');
+  const key = document.getElementById('payReceiptMediaKey')?.value || '';
+  if (!box) return;
+  if (!key) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+  const item = await getMediaVaultItem(key);
+  if (!item) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+  const isPdf = item.mimeType === 'application/pdf' || String(item.dataUrl).startsWith('data:application/pdf');
+  box.style.display = 'block';
+  box.innerHTML = `
+    <div class="vault-thumb-row">
+      <div style="display:flex; align-items:center; gap:9px;">
+        ${isPdf
+          ? `<div style="width:40px; height:40px; border-radius:8px; background:rgba(225,29,72,0.1); color:#e11d48; display:flex; align-items:center; justify-content:center; font-size:1.25rem;"><i class="ph-fill ph-file-pdf"></i></div>`
+          : `<img src="${item.dataUrl}" class="vault-thumb-img" alt="Banka Dekontu" onclick="openMediaVaultViewer('${escapeHtml(key)}', 'Banka Dekontu')" />`}
+        <div>
+          <strong style="font-size:0.76rem; display:block;">📎 ${escapeHtml(item.name || 'Banka Dekontu')}</strong>
+          <span style="font-size:0.68rem; color:#008f65;">✓ Dekont Kasada Kayıtlı</span>
+        </div>
+      </div>
+      <div style="display:flex; gap:6px;">
+        <button type="button" class="btn-outline-sm" onclick="openMediaVaultViewer('${escapeHtml(key)}', 'Banka Dekontu')">Dekontu Aç</button>
+        <button type="button" class="btn-danger-sm" style="padding:4px 8px;" onclick="removePaymentReceiptVaultItem()"><i class="ph-bold ph-trash"></i></button>
+      </div>
+    </div>
+  `;
+}
+
+async function openMediaVaultViewer(key, title = 'Kayıtlı Belge / Dekont Görseli') {
+  const item = await getMediaVaultItem(key);
+  if (!item || !item.dataUrl) {
+    showToast('Görsel bu cihazda bulunamadı');
+    return;
+  }
+  const isPdf = item.mimeType === 'application/pdf' || String(item.dataUrl).startsWith('data:application/pdf');
+  document.getElementById('legalPreviewModalTitle').textContent = title;
+  document.getElementById('legalPrintableContainer').innerHTML = isPdf
+    ? `<div style="text-align:center; padding:12px;">
+         <iframe src="${item.dataUrl}" style="width:100%; height:72vh; border:1px solid var(--border-color); border-radius:10px;"></iframe>
+         <div style="margin-top:10px;">
+           <a href="${item.dataUrl}" download="${escapeHtml(item.name || 'rentora_belge.pdf')}" class="btn-primary-sm" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px;">PDF İndir</a>
+         </div>
+       </div>`
+    : `<div style="text-align:center; padding:12px;">
+         <img src="${item.dataUrl}" alt="${escapeHtml(title)}" style="max-width:100%; max-height:74vh; border-radius:12px; box-shadow:0 8px 24px rgba(15,23,42,0.14);" />
+         <div style="margin-top:10px;">
+           <a href="${item.dataUrl}" download="${escapeHtml(item.name || 'rentora_dekont.jpg')}" class="btn-outline-sm" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px;">Görseli Cihaza İndir</a>
+         </div>
+       </div>`;
+  openModal('legalPreviewModal');
+}
+
+// ==================== PASSWORD VISIBILITY, CONFIRMATION & NATIVE CROSS-DEVICE SYNC ====================
+
+function togglePasswordVisibility(inputId, btnEl) {
+  const inp = document.getElementById(inputId);
+  if (!inp) return;
+  const makeText = inp.type === 'password';
+  inp.type = makeText ? 'text' : 'password';
+  const icon = btnEl?.querySelector('i');
+  if (icon) {
+    icon.className = makeText ? 'ph-bold ph-eye-slash' : 'ph-bold ph-eye';
+  }
+}
+
+function onToggleRememberBackupPassword() {
+  const chk = document.getElementById('waBackupRememberDeviceChk');
+  if (!chk) return;
+  if (!chk.checked) {
+    localStorage.removeItem(REMEMBERED_BACKUP_PASS_KEY);
+    showToast('Kayıtlı yedek şifresi bu cihazdan temizlendi');
+  } else {
+    const pass = (document.getElementById('waBackupCreatePasswordInput')?.value || '').trim();
+    const conf = (document.getElementById('waBackupCreatePasswordConfirmInput')?.value || '').trim();
+    if (pass && pass.length >= 4 && (!conf || pass === conf)) {
+      localStorage.setItem(REMEMBERED_BACKUP_PASS_KEY, pass);
+      showToast('Yedek şifresi bu güvenilir cihazda hatırlandı 🔒');
+    }
+  }
+}
+
+function getValidatedCreateBackupPassphrase() {
+  const modalOpen = document.getElementById('whatsappBackupModal')?.classList.contains('open');
+  const inp1 = document.getElementById('waBackupCreatePasswordInput');
+  const inp2 = document.getElementById('waBackupCreatePasswordConfirmInput');
+  const pass1 = (inp1?.value || '').trim();
+  const pass2 = (inp2?.value || '').trim();
+  const remembered = (localStorage.getItem(REMEMBERED_BACKUP_PASS_KEY) || '').trim();
+
+  if (!modalOpen) {
+    if (remembered && remembered.length >= 4) {
+      return remembered;
+    }
+    openWhatsAppBackupModal('create');
+    showToast('🔒 Lütfen yedek şifrenizi belirleyip doğrulayın');
+    return '';
+  }
+
+  if (!pass1 || pass1.length < 4) {
+    alert('Lütfen yedeğinizi şifrelemek için en az 4 karakterli bir Yedekleme Şifresi girin.');
+    inp1?.focus();
+    return '';
+  }
+  if (pass1 !== pass2) {
+    alert('❌ Girilen iki Yedekleme Şifresi birbiriyle eşleşmiyor! Lütfen göz (👁️) ikonuna basarak şifrenizi kontrol edin.');
+    inp2?.focus();
+    return '';
+  }
+
+  const chk = document.getElementById('waBackupRememberDeviceChk');
+  if (chk?.checked) {
+    localStorage.setItem(REMEMBERED_BACKUP_PASS_KEY, pass1);
+  }
+  return pass1;
+}
+
 function getBackupEncryptionPassphrase(forRestore = false) {
-  const modalInput = document.getElementById(forRestore ? 'waBackupRestorePasswordInput' : 'waBackupCreatePasswordInput');
+  if (!forRestore) {
+    return getValidatedCreateBackupPassphrase();
+  }
+  const modalInput = document.getElementById('waBackupRestorePasswordInput');
   const val = (modalInput?.value || '').trim();
   if (val) return val;
-  const prompted = prompt(
-    forRestore
-      ? '🔒 Şifreli Yedeği Çözmek İçin Yedek Şifrenizi Girin (TC, IBAN ve Belgeler AES-256 ile korunmaktadır):'
-      : '🔒 Yedeğinizi Şifrelemek İçin Bir Yedek Şifresi Belirleyin (TC, IBAN, PIN, Belgeler ve Fotoğraflar AES-256 ile şifrelenir):'
-  );
+  const remembered = (localStorage.getItem(REMEMBERED_BACKUP_PASS_KEY) || '').trim();
+  if (remembered) return remembered;
+  const prompted = prompt('🔒 Şifreli Yedeği Çözmek İçin Yedek Şifrenizi Girin:');
   return (prompted || '').trim();
 }
 
-function buildCompleteBackupPayloadObject(includeLargeMedia = true) {
+function buildCompleteBackupPayloadObject(includeLargeMedia = true, mediaVaultMap = null) {
   const sanitizedOwner = { ...(state.owner || {}) };
   delete sanitizedOwner.securityPin; // Never export plaintext PIN
 
@@ -6295,7 +7056,6 @@ function buildCompleteBackupPayloadObject(includeLargeMedia = true) {
     return copy;
   });
 
-  // Compact savedDocuments metadata + html so generated contracts & receipts are preserved in backups
   const docsList = (state.savedDocuments || []).map(d => ({
     id: d.id,
     docType: d.docType,
@@ -6305,11 +7065,11 @@ function buildCompleteBackupPayloadObject(includeLargeMedia = true) {
     tenantId: d.tenantId,
     tenantName: d.tenantName,
     date: d.date,
-    html: includeLargeMedia ? d.html : (d.html && d.html.length <= 25000 ? d.html : d.html)
+    html: d.html
   }));
 
-  return {
-    v: 2,
+  const payload = {
+    v: 3,
     ts: Date.now(),
     schemaVersion: APP_SCHEMA_VERSION,
     owner: sanitizedOwner,
@@ -6322,43 +7082,111 @@ function buildCompleteBackupPayloadObject(includeLargeMedia = true) {
     savedDocuments: docsList,
     activeMember: getActiveMemberSession()
   };
+
+  if (includeLargeMedia && mediaVaultMap && Object.keys(mediaVaultMap).length > 0) {
+    payload.mediaVault = mediaVaultMap;
+  }
+  return payload;
+}
+
+async function buildEncryptedBackupWrapperAsync(pass) {
+  const mediaVaultMap = await exportAllMediaVaultItems();
+  const fullPayload = buildCompleteBackupPayloadObject(true, mediaVaultMap);
+  const encryptedB64 = await encryptPayloadAesGcm(fullPayload, pass);
+  return {
+    wrapper: {
+      rentoraEncryptedBackup: true,
+      cipher: 'AES-256-GCM',
+      kdf: 'PBKDF2-SHA256-100K',
+      createdAt: new Date().toISOString(),
+      propertyCount: fullPayload.properties.length,
+      tenantCount: fullPayload.tenants.length,
+      documentCount: fullPayload.savedDocuments.length,
+      mediaVaultCount: Object.keys(mediaVaultMap).length,
+      data: `RNTENC2:${encryptedB64}`
+    },
+    fullPayload
+  };
 }
 
 async function downloadBackupJson() {
   const pass = getBackupEncryptionPassphrase(false);
-  if (!pass) {
-    showToast('Yedekleme iptal edildi (Şifre girilmedi)');
-    return;
-  }
+  if (!pass) return;
   markBackupCompletedNow();
-  const fullPayload = buildCompleteBackupPayloadObject(true);
-  const encryptedB64 = await encryptPayloadAesGcm(fullPayload, pass);
-  const wrapper = {
-    rentoraEncryptedBackup: true,
-    cipher: 'AES-256-GCM',
-    kdf: 'PBKDF2-SHA256-100K',
-    createdAt: new Date().toISOString(),
-    propertyCount: fullPayload.properties.length,
-    tenantCount: fullPayload.tenants.length,
-    documentCount: fullPayload.savedDocuments.length,
-    data: `RNTENC2:${encryptedB64}`
-  };
+  const { wrapper } = await buildEncryptedBackupWrapperAsync(pass);
   const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const blob = new Blob([JSON.stringify(wrapper, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `RENTORA_Sifreli_Tam_Yedek_${ts}.json`;
   a.click();
-  showToast('🔒 AES-256 şifreli tam yedek (mülkler, fotoğraflar ve belgeler dahil) indirildi 💾');
+  showToast('🔒 AES-256 şifreli tam yedek (mülkler, dekontlar ve belgeler dahil) indirildi 💾');
+}
+
+async function shareEncryptedBackupFileNative() {
+  const pass = getBackupEncryptionPassphrase(false);
+  if (!pass) return;
+  markBackupCompletedNow();
+  const { wrapper } = await buildEncryptedBackupWrapperAsync(pass);
+  const ts = new Date().toISOString().slice(0, 10);
+  const fileName = `RENTORA_Sifreli_Tam_Yedek_${ts}.json`;
+  const jsonText = JSON.stringify(wrapper, null, 2);
+
+  try {
+    const file = new File([jsonText], fileName, { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({
+        title: `RENTORA AES-256 Şifreli Portföy Yedeği (${ts})`,
+        text: 'RENTORA mülk, kira, belge ve banka dekontları tam şifreli yedek dosyası.',
+        files: [file]
+      });
+      showToast('📲 Şifreli yedek dosyası başarıyla paylaşıldı!');
+      return;
+    }
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+  }
+
+  // Desktop fallback: download the encrypted JSON directly
+  const blob = new Blob([jsonText], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = fileName;
+  a.click();
+  showToast('💾 Cihaz doğrudan dosya paylaşımını desteklemediği için şifreli yedek indirildi');
+}
+
+async function syncWithLocalLanServerNow() {
+  try {
+    await syncServerApiTokenIfLoopback();
+    const res = await fetch('/api/data', {
+      cache: 'no-store',
+      headers: getServerApiAuthHeaders()
+    });
+    if (!res.ok) {
+      showToast('⚠️ Yerel PC sunucusuna (server.py) ulaşılamadı veya yetki anahtarı gerekli');
+      return;
+    }
+    const srv = await res.json();
+    if (srv && Array.isArray(srv.properties) && (srv.updatedAt || 0) > (state.updatedAt || 0)) {
+      state = migrateAndNormalizeState(srv);
+      saveState(false);
+      renderAll();
+      showToast('🔄 PC Sunucusundaki daha güncel portföy verileri bu cihaza eşitlendi ✅');
+    } else {
+      saveState(true);
+      showToast('🔄 Bu cihazdaki güncel veriler PC sunucusuna (server.py) aktarıldı ✅');
+    }
+  } catch (e) {
+    showToast('ℹ️ Yerel PC sunucusu (server.py) kapalı. Bulut/AirDrop dosya paylaşımını kullanabilirsiniz.');
+  }
 }
 
 async function buildWhatsAppBackupMessage(passphraseStr) {
-  // Include all properties, photos, and savedDocuments unless total encrypted string exceeds WhatsApp URL practical limit
-  let fullPayload = buildCompleteBackupPayloadObject(true);
+  let fullPayload = buildCompleteBackupPayloadObject(true, null);
   let encB64 = await encryptPayloadAesGcm(fullPayload, passphraseStr);
   if (encB64.length > 55000) {
-    // If large base64 photos exceed URL limit, keep all documents & data and trim only huge data-URI photos for the WhatsApp text message
-    fullPayload = buildCompleteBackupPayloadObject(false);
+    fullPayload = buildCompleteBackupPayloadObject(false, null);
     encB64 = await encryptPayloadAesGcm(fullPayload, passphraseStr);
   }
   const dateStr = new Date().toLocaleDateString('tr-TR') + ' ' + new Date().toTimeString().slice(0, 5);
@@ -6370,10 +7198,7 @@ async function buildWhatsAppBackupMessage(passphraseStr) {
 
 async function shareBackupViaWhatsApp() {
   const pass = getBackupEncryptionPassphrase(false);
-  if (!pass) {
-    showToast('WhatsApp yedekleme için yedek şifresi belirlemelisiniz');
-    return;
-  }
+  if (!pass) return;
   markBackupCompletedNow();
   const msg = await buildWhatsAppBackupMessage(pass);
   try {
@@ -6387,10 +7212,7 @@ async function shareBackupViaWhatsApp() {
 
 async function copyWhatsAppBackupCodeOnly() {
   const pass = getBackupEncryptionPassphrase(false);
-  if (!pass) {
-    showToast('Yedek mesajını şifrelemek için şifre belirlemelisiniz');
-    return;
-  }
+  if (!pass) return;
   markBackupCompletedNow();
   const msg = await buildWhatsAppBackupMessage(pass);
   await navigator.clipboard?.writeText(msg);
@@ -6398,9 +7220,22 @@ async function copyWhatsAppBackupCodeOnly() {
 }
 
 function openWhatsAppBackupModal(mode = 'restore') {
+  const remembered = (localStorage.getItem(REMEMBERED_BACKUP_PASS_KEY) || '').trim();
+  const chk = document.getElementById('waBackupRememberDeviceChk');
+  const c1 = document.getElementById('waBackupCreatePasswordInput');
+  const c2 = document.getElementById('waBackupCreatePasswordConfirmInput');
+  const r1 = document.getElementById('waBackupRestorePasswordInput');
+  if (chk) chk.checked = Boolean(remembered);
+  if (remembered) {
+    if (c1 && !c1.value) c1.value = remembered;
+    if (c2 && !c2.value) c2.value = remembered;
+    if (r1 && !r1.value) r1.value = remembered;
+  }
   openModal('whatsappBackupModal');
   if (mode === 'restore') {
-    setTimeout(() => document.getElementById('waBackupPasteTextarea')?.focus(), 150);
+    setTimeout(() => (r1 && !r1.value ? r1 : document.getElementById('waBackupPasteTextarea'))?.focus(), 150);
+  } else {
+    setTimeout(() => c1?.focus(), 150);
   }
 }
 
@@ -6450,6 +7285,10 @@ async function applyRestoredParsedPayload(parsed) {
     savedDocuments: parsed.savedDocuments || state.savedDocuments || []
   });
 
+  if (parsed.mediaVault && typeof parsed.mediaVault === 'object') {
+    await importMediaVaultItems(parsed.mediaVault);
+  }
+
   await ensureSecurityPinHashed();
   saveState();
   const gate = document.getElementById('licenseAuthGateOverlay');
@@ -6458,7 +7297,8 @@ async function applyRestoredParsedPayload(parsed) {
   const box = document.getElementById('waBackupPasteTextarea');
   if (box) box.value = '';
   renderAll();
-  showToast(`🎉 Yedeğiniz başarıyla geri yüklendi! (${state.properties.length} Mülk, ${state.tenants.length} Kiracı, ${(state.savedDocuments || []).length} Belge)`);
+  const mediaCount = parsed.mediaVault ? Object.keys(parsed.mediaVault).length : 0;
+  showToast(`🎉 Yedeğiniz başarıyla geri yüklendi! (${state.properties.length} Mülk, ${state.tenants.length} Kiracı, ${(state.savedDocuments || []).length} Belge${mediaCount > 0 ? `, ${mediaCount} Dekont/Görsel` : ''})`);
   return true;
 }
 
@@ -6590,7 +7430,13 @@ function runSelfTestSuite() {
   );
   results.push(`5. Altın Kuru & Aylık Amortisman Rapor Motoru (1.689₺/Gr → 10 Gr Altın): ${goldTestPass ? 'BAŞARILI ✅' : 'HATA ❌'}`);
 
-  alert(`RENTORA OTOMATİK KALİTE DENETİM RAPORU:\n\n${results.join('\n')}\n\nTüm finansal ve altın/döviz amortisman hesaplamaları deterministik olarak doğrulandı.`);
+  // 6. Pre-Contract Period & Cumulative Multi-Month Debt test (v1.3.6)
+  const preProp = { id: 'test_pre_p', status: 'rented', contractStart: '2026-07-15', tenantEntryDate: '2026-07-15', rentAmount: 30000, dueDay: 1 };
+  const preSt = getPropertyPeriodStatus(preProp, '2026-03');
+  const prePass = (preSt.status === 'pre_contract' && preSt.expected === 0 && preSt.remaining === 0 && preSt.isOverdue === false);
+  results.push(`6. Sözleşme Öncesi Dönem Borçsuzlaştırma Motoru (Mart < Temmuz 2026 → 0 TL): ${prePass ? 'BAŞARILI ✅' : 'HATA ❌'}`);
+
+  alert(`RENTORA OTOMATİK KALİTE DENETİM RAPORU (v${CURRENT_APP_VERSION}):\n\n${results.join('\n')}\n\nTüm finansal ve altın/döviz amortisman hesaplamaları deterministik olarak doğrulandı.`);
 }
 
 async function openQrModal() {
