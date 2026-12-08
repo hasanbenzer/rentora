@@ -8,7 +8,7 @@ const MEMBERS_REGISTRY_KEY = 'rentora_members_registry_v1';
 const ACTIVE_SESSION_KEY = 'rentora_active_member_session_v1';
 const SERVER_API_TOKEN_KEY = 'rentora_lan_api_token_v1';
 const REMEMBERED_BACKUP_PASS_KEY = 'rentora_device_backup_pass_v1';
-const CURRENT_APP_VERSION = '1.3.6';
+const CURRENT_APP_VERSION = '1.3.7';
 const AUTH_GATE_STORAGE_KEY = 'rentora_device_auth_token_v1';
 const AUTH_EXPECTED_SHA256 = 'e218ae2a89bd223788f205564aed0c31b711a49ec697f66ccd1e6799f38bb62c';
 const LEGACY_KEYS = ['rentora_enterprise_v1', 'avigen_kira_takip_v1'];
@@ -1104,7 +1104,9 @@ function ensureCurrencyAcquisitionDefaults() {
 
 function computePropertyBreakevenStats(prop, unitOverride = null) {
   const cur = unitOverride || activeAmortUnit || 'XAU';
-  const purchaseDate = normalizeDateIso(prop?.purchaseDate || prop?.contractStart) || '2023-07-15';
+  const explicitPurchaseIso = normalizeDateIso(prop?.purchaseDate || '');
+  const purchaseDate = explicitPurchaseIso || normalizeDateIso(prop?.contractStart) || `${activeYear}-01-01`;
+  const purchaseYm = explicitPurchaseIso ? explicitPurchaseIso.slice(0, 7) : '';
   const purchasePriceTL = getPropertyPurchasePriceTL(prop);
   const purchaseRates = getHistoricalFxRates(purchaseDate);
   const purchaseRate = Number(purchaseRates[cur]) || (cur === 'USD' ? DEFAULT_FX_RATES.USD : DEFAULT_FX_RATES.XAU);
@@ -1116,11 +1118,12 @@ function computePropertyBreakevenStats(prop, unitOverride = null) {
   const rateNow = Number(currentRates[cur]) || (cur === 'USD' ? DEFAULT_FX_RATES.USD : DEFAULT_FX_RATES.XAU);
   const todayYm = new Date().toISOString().slice(0, 7);
 
-  // 2. Convert every recorded rent payment into Gold Grams (XAU) or USD ($) at its own Payment Date or Accrual Date
+  // 2. Convert every recorded rent payment ON OR AFTER purchaseDate into Gold Grams (XAU) or USD ($)
   let collectedInUnit = 0;
   let totalCollectedTL = 0;
   let paidMonthsCount = 0;
   const monthlyDetails = [];
+  const prePurchaseOrphanPayments = [];
 
   const propPaymentKeys = Object.keys(state.payments || {})
     .filter(k => prop && k.startsWith(prop.id + '_'))
@@ -1129,6 +1132,19 @@ function computePropertyBreakevenStats(prop, unitOverride = null) {
   propPaymentKeys.forEach(k => {
     const periodKey = k.slice(prop.id.length + 1);
     const rec = state.payments[k];
+    // Never count rent from months BEFORE the owner purchased the property!
+    if (purchaseYm && /^\d{4}-\d{2}$/.test(periodKey) && periodKey < purchaseYm) {
+      if (rec && (Number(rec.paidAmount || 0) > 0 || Number(rec.expectedAmount || 0) > 0) && rec.status !== 'cancelled') {
+        prePurchaseOrphanPayments.push({
+          key: k,
+          periodKey,
+          periodTitle: getPeriodTitle(periodKey),
+          paidAmount: Number(rec.paidAmount || 0),
+          expectedAmount: Number(rec.expectedAmount || 0)
+        });
+      }
+      return;
+    }
     if (rec && Number(rec.paidAmount) > 0 && rec.status !== 'cancelled') {
       paidMonthsCount++;
       const accrualDate = buildValidPeriodDateIso(periodKey, prop.dueDay || 5);
@@ -1225,6 +1241,7 @@ function computePropertyBreakevenStats(prop, unitOverride = null) {
     paidMonthsCount,
     totalCollectedTL,
     monthlyDetails,
+    prePurchaseOrphanPayments,
     remainingMonths,
     remainingYearsText,
     breakevenYearText
@@ -1842,8 +1859,12 @@ function selectCurrentMonthFromPicker() {
 
 function getPropertyEffectiveStartYm(prop) {
   if (!prop) return '';
-  const iso = normalizeDateIso(prop.tenantEntryDate || prop.contractStart || prop.purchaseDate || '');
-  return iso ? iso.slice(0, 7) : '';
+  const purchaseIso = normalizeDateIso(prop.purchaseDate || '');
+  const entryIso = normalizeDateIso(prop.tenantEntryDate || prop.contractStart || '');
+  const pYm = purchaseIso ? purchaseIso.slice(0, 7) : '';
+  const eYm = entryIso ? entryIso.slice(0, 7) : '';
+  if (pYm && eYm) return pYm > eYm ? pYm : eYm;
+  return eYm || pYm || '';
 }
 
 function getPropertyPeriodStatus(prop, periodKey = getPeriodKey()) {
@@ -4639,6 +4660,16 @@ function renderActiveReport() {
         const subSt = subProp ? computePropertyBreakevenStats(subProp, activeAmortUnit) : null;
         const isUsd = activeAmortUnit === 'USD';
         if (subProp && subSt) {
+          const orphanBannerHtml = (subSt.prePurchaseOrphanPayments && subSt.prePurchaseOrphanPayments.length > 0)
+            ? `<div style="margin-bottom:10px; padding:10px 12px; border-radius:10px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.38); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                 <div style="font-size:0.76rem; color:var(--text-main);">
+                   ⚠️ <strong>${escapeHtml(subProp.name)}</strong> mülkünün alış tarihi (<strong>${formatDateTR(subSt.purchaseDate)}</strong>) öncesine ait <strong>${subSt.prePurchaseOrphanPayments.length} adet eski kira kaydı</strong> (${subSt.prePurchaseOrphanPayments.slice(0, 4).map(o => escapeHtml(o.periodTitle)).join(', ')}${subSt.prePurchaseOrphanPayments.length > 4 ? '...' : ''}) amortisman hesabına <strong>dahil edilmedi</strong>.
+                 </div>
+                 <button type="button" class="btn-danger-sm" onclick="purgePrePurchaseOrphanPayments('${subProp.id}')">
+                   <i class="ph-bold ph-trash"></i> Alış Öncesi Eski Kayıtları Kalıcı Sil
+                 </button>
+               </div>`
+            : '';
           detailAmortBox.innerHTML = `
             <div style="border-top:2px dashed var(--border-color); padding-top:14px; margin-top:6px;">
               <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
@@ -4650,16 +4681,17 @@ function renderActiveReport() {
                 </div>
                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
                   <button type="button" class="btn-outline-sm" onclick="openHistoricalRentsModal('${subProp.id}')">
-                    <i class="ph-bold ph-clock-counter-clockwise"></i> Geçmiş Kira Dönemi Gir
+                    <i class="ph-bold ph-clock-counter-clockwise"></i> Geçmiş Kira Dönemlerini Düzenle / Sil
                   </button>
                   <button type="button" class="btn-primary-sm" onclick="selectReportCard('property_amort_monthly')">
                     <i class="ph-bold ph-file-pdf"></i> Sadece Bu Mülkü Raporla / Yazdır
                   </button>
                 </div>
               </div>
+              ${orphanBannerHtml}
               ${subSt.monthlyDetails.length === 0 ? `
                 <div style="padding:12px; border-radius:10px; background:rgba(2,132,199,0.06); border:1px solid rgba(2,132,199,0.2); font-size:0.78rem; color:var(--text-secondary);">
-                  ℹ️ <strong>${escapeHtml(subProp.name)}</strong> için henüz "Ödendi" olarak kaydedilmiş kira tahsilatı bulunmuyor.
+                  ℹ️ <strong>${escapeHtml(subProp.name)}</strong> için alış tarihinden (${formatDateTR(subSt.purchaseDate)}) sonra "Ödendi" olarak kaydedilmiş kira tahsilatı bulunmuyor.
                   <a href="javascript:void(0)" onclick="openHistoricalRentsModal('${subProp.id}')" style="font-weight:800; color:#0284c7; text-decoration:underline; margin-left:4px;">Geçmiş Kira Dönemlerini Gir →</a>
                 </div>
               ` : `
@@ -4676,6 +4708,7 @@ function renderActiveReport() {
                         <th>Kümülatif Geri Dönen</th>
                         <th>Kalan Maliyet</th>
                         <th>Amorti (%)</th>
+                        <th class="no-print">İşlem</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -4690,6 +4723,14 @@ function renderActiveReport() {
                           <td>${escapeHtml(formatUnitCurrency(d.cumulativeInUnit, subSt.cur))}</td>
                           <td>${escapeHtml(formatUnitCurrency(d.remainingAfterInUnit, subSt.cur))}</td>
                           <td><strong>%${d.cumulativePct}</strong></td>
+                          <td class="no-print" style="white-space:nowrap;">
+                            <button type="button" class="btn-outline-sm" style="padding:2px 7px; font-size:0.7rem;" onclick="openPaymentModal('${subProp.id}', '${d.periodKey}')" title="${escapeHtml(d.periodTitle)} kirasını düzenle">
+                              <i class="ph-bold ph-pencil-simple"></i>
+                            </button>
+                            <button type="button" class="btn-danger-sm" style="padding:2px 7px; font-size:0.7rem;" onclick="quickDeleteSingleMonthPayment('${subProp.id}', '${d.periodKey}')" title="${escapeHtml(d.periodTitle)} kirasını sil">
+                              <i class="ph-bold ph-trash"></i>
+                            </button>
+                          </td>
                         </tr>
                       `).join('')}
                     </tbody>
@@ -4704,6 +4745,16 @@ function renderActiveReport() {
       const prop = getSelectedReportProperty();
       const st = prop ? computePropertyBreakevenStats(prop, activeAmortUnit) : null;
       const unitLabel = activeAmortUnit === 'USD' ? '💵 Dolar ($)' : '🪙 Gram Altın';
+      const orphanTopBanner = (prop && st && st.prePurchaseOrphanPayments && st.prePurchaseOrphanPayments.length > 0)
+        ? `<div style="margin-bottom:10px; padding:10px 12px; border-radius:10px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.38); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+             <div style="font-size:0.76rem; color:var(--text-main);">
+               ⚠️ <strong>${escapeHtml(prop.name)}</strong> mülkünün alış tarihi (<strong>${formatDateTR(st.purchaseDate)}</strong>) öncesine ait <strong>${st.prePurchaseOrphanPayments.length} adet eski kira kaydı</strong> (${st.prePurchaseOrphanPayments.slice(0, 5).map(o => escapeHtml(o.periodTitle)).join(', ')}${st.prePurchaseOrphanPayments.length > 5 ? '...' : ''}) amortisman tablosuna dahil edilmedi.
+             </div>
+             <button type="button" class="btn-danger-sm" onclick="purgePrePurchaseOrphanPayments('${prop.id}')">
+               <i class="ph-bold ph-trash"></i> Alış Öncesi Eski Kayıtları Sil
+             </button>
+           </div>`
+        : '';
       chartBox.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -4712,7 +4763,7 @@ function renderActiveReport() {
               ${(state.properties || []).map(p => `<option value="${p.id}" ${prop && p.id === prop.id ? 'selected' : ''}>${escapeHtml(p.name)} (${escapeHtml(p.tenantName || 'Boş')})</option>`).join('')}
             </select>
             <button type="button" class="btn-outline-sm" onclick="openHistoricalRentsModal('${prop?.id || ''}')">
-              <i class="ph-bold ph-clock-counter-clockwise"></i> Geçmiş Kira Dönemi Gir
+              <i class="ph-bold ph-clock-counter-clockwise"></i> Geçmiş Kira Dönemlerini Düzenle / Sil
             </button>
           </div>
           <div class="amort-unit-toggle">
@@ -4721,6 +4772,7 @@ function renderActiveReport() {
           </div>
         </div>
         <div style="margin-bottom:10px;">${liveRateInfoPill}</div>
+        ${orphanTopBanner}
         ${st ? `
           <div class="ledger-summary-row" style="margin-bottom:10px;">
             <div class="ledger-box">
@@ -4867,18 +4919,56 @@ function renderActiveReport() {
        </div>`
     : 'Kayıt bulunamadı.';
 
+  // Interactive row edit/delete buttons for on-screen Amortization & Tenant Sicil reports (excluded from CSV/PDF exports)
+  let rowActionMeta = null;
+  if (type === 'property_amort_monthly' && selPropForEmpty) {
+    const stForAct = computePropertyBreakevenStats(selPropForEmpty, activeAmortUnit);
+    rowActionMeta = {
+      propId: selPropForEmpty.id,
+      periodKeysByRow: (stForAct.monthlyDetails || []).map(d => d.periodKey || d.pKey)
+    };
+  } else if (type === 'tenant_full_history') {
+    const ctxForAct = resolveReportTenantContext();
+    if (ctxForAct && !ctxForAct.isFormer && ctxForAct.prop) {
+      const schedForAct = buildTenantFullHistorySchedule(ctxForAct.targetValue);
+      rowActionMeta = {
+        propId: ctxForAct.prop.id,
+        periodKeysByRow: (schedForAct.rows || []).map(r => r.pKey)
+      };
+    }
+  }
+
   box.innerHTML = `
     <div style="margin-bottom:8px; font-weight:800; font-size:0.86rem;">${escapeHtml(title)}</div>
     <table class="report-table">
       <thead>
-        <tr>${headers.map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr>
+        <tr>
+          ${headers.map(h => `<th>${escapeHtml(h)}</th>`).join('')}
+          ${rowActionMeta ? `<th class="no-print">İşlem</th>` : ''}
+        </tr>
       </thead>
       <tbody>
         ${rows.length === 0
-          ? `<tr><td colspan="${headers.length}">${emptyMsgHtml}</td></tr>`
+          ? `<tr><td colspan="${headers.length + (rowActionMeta ? 1 : 0)}">${emptyMsgHtml}</td></tr>`
           : rows.map((r, rIdx) => {
               const isTotalRow = String(r[0] || '').startsWith('TOPLAM');
-              return `<tr ${isTotalRow ? 'style="font-weight:800; background:rgba(0,168,120,0.08);"' : ''}>${r.map(c => `<td>${typeof c === 'number' ? formatCurrency(c) : escapeHtml(c)}</td>`).join('')}</tr>`;
+              const rowPKey = (!isTotalRow && rowActionMeta) ? rowActionMeta.periodKeysByRow[rIdx] : '';
+              const hasSavedRec = rowPKey && state.payments?.[`${rowActionMeta.propId}_${rowPKey}`];
+              const actCell = rowActionMeta
+                ? (rowPKey
+                    ? `<td class="no-print" style="white-space:nowrap;">
+                         <button type="button" class="btn-outline-sm" style="padding:2px 7px; font-size:0.7rem;" onclick="openPaymentModal('${rowActionMeta.propId}', '${rowPKey}')" title="${escapeHtml(getPeriodTitle(rowPKey))} kaydını düzenle">
+                           <i class="ph-bold ph-pencil-simple"></i>
+                         </button>
+                         ${hasSavedRec ? `
+                           <button type="button" class="btn-danger-sm" style="padding:2px 7px; font-size:0.7rem;" onclick="quickDeleteSingleMonthPayment('${rowActionMeta.propId}', '${rowPKey}')" title="${escapeHtml(getPeriodTitle(rowPKey))} kaydını sil">
+                             <i class="ph-bold ph-trash"></i>
+                           </button>
+                         ` : ''}
+                       </td>`
+                    : `<td class="no-print"></td>`)
+                : '';
+              return `<tr ${isTotalRow ? 'style="font-weight:800; background:rgba(0,168,120,0.08);"' : ''}>${r.map(c => `<td>${typeof c === 'number' ? formatCurrency(c) : escapeHtml(c)}</td>`).join('')}${actCell}</tr>`;
             }).join('')}
       </tbody>
     </table>
@@ -5234,6 +5324,27 @@ function savePropertyForm(e) {
   if (idx >= 0) state.properties[idx] = propObj;
   else state.properties.unshift(propObj);
 
+  // If purchaseDate was set/updated, check for orphaned payment records prior to purchase month
+  const savedPurchaseIso = normalizeDateIso(propObj.purchaseDate || '');
+  if (savedPurchaseIso) {
+    const pYm = savedPurchaseIso.slice(0, 7);
+    if (propObj.tenantEntryDate && normalizeDateIso(propObj.tenantEntryDate) < savedPurchaseIso) {
+      propObj.tenantEntryDate = propObj.contractStart && normalizeDateIso(propObj.contractStart) >= savedPurchaseIso
+        ? normalizeDateIso(propObj.contractStart)
+        : savedPurchaseIso;
+    }
+    const orphanKeys = Object.keys(state.payments || {}).filter(k => {
+      if (!k.startsWith(`${id}_`)) return false;
+      const ym = k.slice(id.length + 1);
+      return /^\d{4}-\d{2}$/.test(ym) && ym < pYm;
+    });
+    if (orphanKeys.length > 0) {
+      if (confirm(`"${propObj.name}" alış tarihi ${formatDateTR(savedPurchaseIso)} olarak kaydedildi.\nAlış tarihinden öncesine ait ${orphanKeys.length} adet eski kira kaydı bulundu. Bu eski kayıtlar temizlensin mi?`)) {
+        orphanKeys.forEach(k => delete state.payments[k]);
+      }
+    }
+  }
+
   saveState();
   closeModal('propertyModal');
   renderAll();
@@ -5243,11 +5354,16 @@ function savePropertyForm(e) {
 // ==================== CONTRACT-PERIOD BASED HISTORICAL RENTS & COLLECTION SCHEDULE MANAGER ====================
 
 function getPropertyAnchorStartDate(prop) {
-  if (!prop) return '2023-07-15';
-  const raw = String(prop.tenantEntryDate || prop.contractStart || prop.purchaseDate || '').trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
-  const due = String(prop.dueDay || 15).padStart(2, '0');
-  return `2023-07-${due}`;
+  const due = String(prop?.dueDay || 1).padStart(2, '0');
+  const fallbackIso = `${activeYear}-01-${due}`;
+  if (!prop) return fallbackIso;
+  const purchaseIso = normalizeDateIso(prop.purchaseDate || '');
+  const entryIso = normalizeDateIso(prop.tenantEntryDate || prop.contractStart || '');
+  let candidate = entryIso || purchaseIso || fallbackIso;
+  if (purchaseIso && candidate < purchaseIso) {
+    candidate = purchaseIso;
+  }
+  return candidate;
 }
 
 function onHistoricalAnchorDateChange() {
@@ -5385,13 +5501,74 @@ function renderHistoricalRentsModalBody() {
   const anchorInp = document.getElementById('histAnchorStartDateInput');
   if (anchorInp) anchorInp.value = anchorIso;
 
+  // Sync custom range month inputs to property's actual start year/month instead of hardcoded 2023
+  const rangeStartInp = document.getElementById('histRangeStartMonth');
+  const rangeEndInp = document.getElementById('histRangeEndMonth');
+  if (rangeStartInp && rangeEndInp && anchorIso) {
+    const startYm = anchorIso.slice(0, 7);
+    const [sy, sm] = startYm.split('-').map(Number);
+    let ey = sy;
+    let em = sm + 11;
+    if (em > 12) { ey++; em -= 12; }
+    rangeStartInp.value = startYm;
+    rangeEndInp.value = `${ey}-${String(em).padStart(2, '0')}`;
+  }
+
   const periods = buildContractRentalPeriodsForProperty(prop);
+  const coveredPeriodKeys = new Set();
+  periods.forEach(per => per.months.forEach(m => coveredPeriodKeys.add(m.pKey)));
+
+  const purchaseIso = normalizeDateIso(prop.purchaseDate || '');
+  const purchaseYm = purchaseIso ? purchaseIso.slice(0, 7) : '';
+
+  // Detect any orphaned / pre-purchase payment records outside the property's contract periods (e.g. leftover 2023 records on a 01.01.2024 property)
+  const outsideRecords = Object.keys(state.payments || {})
+    .filter(k => k.startsWith(`${prop.id}_`))
+    .map(k => ({ key: k, pKey: k.slice(prop.id.length + 1), rec: state.payments[k] }))
+    .filter(item =>
+      item.rec &&
+      item.rec.status !== 'cancelled' &&
+      /^\d{4}-\d{2}$/.test(item.pKey) &&
+      (Number(item.rec.paidAmount || 0) > 0 || Number(item.rec.expectedAmount || 0) > 0) &&
+      (!coveredPeriodKeys.has(item.pKey) || (purchaseYm && item.pKey < purchaseYm))
+    )
+    .sort((a, b) => a.pKey.localeCompare(b.pKey));
+
+  const outsideWarningHtml = outsideRecords.length > 0
+    ? `<div class="compact-row" style="flex-direction:column; align-items:stretch; gap:8px; padding:11px 13px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.42); border-left:4px solid #d97706;">
+         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+           <div>
+             <strong style="font-size:0.84rem; color:#b45309; display:block;">
+               ⚠️ Alış / Sözleşme Başlangıç Tarihi (${formatDateTR(purchaseIso || anchorIso)}) Öncesinde Kalmış ${outsideRecords.length} Eski Kayıt Bulundu
+             </strong>
+             <span style="font-size:0.72rem; color:var(--text-secondary);">
+               Alış tarihinden önceki aylar amortismana dahil edilmez. Aşağıdaki dönemleri tek tuşla tamamen silebilir veya üzerine tıklayıp düzenleyebilirsiniz:
+             </span>
+           </div>
+           <button type="button" class="btn-danger-sm" onclick="purgeOrphanPaymentsOutsidePeriods('${prop.id}')">
+             <i class="ph-bold ph-trash"></i> Bu ${outsideRecords.length} Eski Kaydın Tümünü Sil
+           </button>
+         </div>
+         <div style="display:flex; flex-wrap:wrap; gap:5px;">
+           ${outsideRecords.map(o => `
+             <span style="display:inline-flex; align-items:center; gap:5px; background:var(--bg-surface); border:1px solid rgba(217,119,6,0.35); border-radius:99px; padding:3px 9px; font-size:0.71rem; font-weight:700;">
+               <a href="javascript:void(0)" onclick="openPaymentModal('${prop.id}', '${o.pKey}')" style="color:var(--text-main); text-decoration:none;">
+                 ${escapeHtml(getPeriodTitle(o.pKey))}: ${formatCurrency(o.rec.paidAmount || o.rec.expectedAmount)}
+               </a>
+               <button type="button" onclick="quickDeleteSingleMonthPayment('${prop.id}', '${o.pKey}')" style="border:none; background:transparent; color:#e11d48; font-weight:900; cursor:pointer; padding:0 2px;" title="${escapeHtml(getPeriodTitle(o.pKey))} kaydını sil">×</button>
+             </span>
+           `).join('')}
+         </div>
+       </div>`
+    : '';
+
   const now = new Date();
   const realYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
-  box.innerHTML = periods.map(per => {
+  box.innerHTML = outsideWarningHtml + periods.map(per => {
     const pIdx = per.periodIndex;
     let paidMonthsInPeriod = 0;
+    let recordedMonthsInPeriod = 0;
     let elapsedMonthsInPeriod = 0;
     let detectedRent = Number(prop.periodRents[String(pIdx)] || 0);
     let totalGoldGrInPeriod = 0;
@@ -5400,11 +5577,14 @@ function renderHistoricalRentsModalBody() {
     per.months.forEach(mItem => {
       if (mItem.pKey <= realYm) elapsedMonthsInPeriod++;
       const rec = state.payments[`${prop.id}_${mItem.pKey}`];
-      if (rec) {
+      if (rec && rec.status !== 'cancelled') {
+        if (Number(rec.paidAmount || 0) > 0 || Number(rec.expectedAmount || 0) > 0) {
+          recordedMonthsInPeriod++;
+        }
         if (!detectedRent && Number(rec.expectedAmount) > 0) {
           detectedRent = Number(rec.expectedAmount);
         }
-        if (Number(rec.paidAmount) > 0 && rec.status !== 'cancelled') {
+        if (Number(rec.paidAmount) > 0) {
           paidMonthsInPeriod++;
           const refDate = rec.date || mItem.paymentDateIso;
           const fx = (rec.customFx && rec.fxRates) ? rec.fxRates : getHistoricalFxRates(refDate);
@@ -5427,30 +5607,48 @@ function renderHistoricalRentsModalBody() {
           ? `<span class="status-pill pill-pending" style="font-size:0.65rem;">Aylık Kira: ${formatCurrency(detectedRent)} (${per.firstMonthTitle} – ${per.lastMonthTitle})</span>`
           : `<span class="status-pill pill-vacant" style="font-size:0.65rem;">Kira Girilmedi (Dönem Başı Altın: ~${startFx.XAU}₺/gr • Dolar: ~${startFx.USD}₺)</span>`);
 
+    const monthPillsHtml = per.months.map(mItem => {
+      const rec = state.payments[`${prop.id}_${mItem.pKey}`];
+      const isPaid = rec && rec.status !== 'cancelled' && Number(rec.paidAmount || 0) > 0;
+      const bg = isPaid ? 'rgba(0,168,120,0.12)' : 'var(--bg-surface)';
+      const bdr = isPaid ? 'rgba(0,168,120,0.38)' : 'var(--border-color)';
+      const col = isPaid ? '#008f65' : 'var(--text-muted)';
+      const shortLbl = `${MONTHS_TR[mItem.month - 1].slice(0, 3)} '${String(mItem.year).slice(2)}`;
+      return `<button type="button" onclick="openPaymentModal('${prop.id}', '${mItem.pKey}')" style="border:1px solid ${bdr}; background:${bg}; color:${col}; border-radius:6px; padding:2px 6px; font-size:0.66rem; font-weight:700; cursor:pointer;" title="${mItem.title}: Tekil ayı düzenlemek veya silmek için tıklayın">${shortLbl}${isPaid ? ' ✓' : ''}</button>`;
+    }).join('');
+
+    const canClearPeriod = paidMonthsInPeriod > 0 || recordedMonthsInPeriod > 0 || Number(prop.periodRents[String(pIdx)] || 0) > 0;
+
     return `
-      <div class="compact-row" style="flex-wrap:wrap; gap:8px; padding:10px 12px; border-left:4px solid ${paidMonthsInPeriod > 0 ? '#00a878' : '#0284c7'};">
-        <div style="min-width:210px; flex:1;">
-          <strong style="font-size:0.86rem; display:block; color:var(--text-main);">
-            🗓️ ${pIdx}. Kira Dönemi: ${formatDateTR(per.startDateIso)} – ${formatDateTR(per.endDateIso)}
-          </strong>
-          <span style="font-size:0.71rem; color:var(--text-muted); display:block; margin-top:1px;">
-            Kapsadığı 12 Ay: <strong>${per.firstMonthTitle} – ${per.lastMonthTitle}</strong> ${pIdx > 1 ? `• <em style="color:#0284c7;">(${pIdx - 1}. Yıl Sonu Kira Artış Dönemi)</em>` : '• <em>(İlk Giriş Dönemi)</em>'}
-          </span>
-          <div style="margin-top:4px;">${statusBadge}</div>
-        </div>
-        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-          <input type="number" id="histPeriodInput_${pIdx}" class="form-control" style="width:135px; height:34px; font-weight:800;" min="0" step="100" value="${detectedRent > 0 ? detectedRent : ''}" placeholder="${pIdx}. Dönem Aylık ₺" />
-          <button type="button" class="btn-primary-sm" style="height:34px; background:#00a878 !important;" onclick="applyContractPeriodRent(${pIdx}, true)" title="${pIdx}. kira döneminin (${per.firstMonthTitle} - ${per.lastMonthTitle}) kiralarını her ayın kendi ödeme günündeki altın/dolar kurundan ÖDENDİ olarak kaydet">
-            <i class="ph-bold ph-check"></i> Dönemi Ödendi Kaydet
-          </button>
-          <button type="button" class="btn-outline-sm" style="height:34px;" onclick="applyContractPeriodRent(${pIdx}, false)" title="Sadece ${pIdx}. kira döneminin aylık kira tahakkukunu güncelle">
-            Tahakkuk Güncelle
-          </button>
-          ${paidMonthsInPeriod > 0 ? `
-            <button type="button" class="btn-danger-sm" style="height:34px; padding:0 8px;" onclick="clearContractPeriodRent(${pIdx})" title="${pIdx}. kira dönemi kayıtlarını sıfırla">
-              <i class="ph-bold ph-trash"></i>
+      <div class="compact-row" style="flex-direction:column; align-items:stretch; gap:8px; padding:10px 12px; border-left:4px solid ${paidMonthsInPeriod > 0 ? '#00a878' : '#0284c7'};">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <div style="min-width:210px; flex:1;">
+            <strong style="font-size:0.86rem; display:block; color:var(--text-main);">
+              🗓️ ${pIdx}. Kira Dönemi: ${formatDateTR(per.startDateIso)} – ${formatDateTR(per.endDateIso)}
+            </strong>
+            <span style="font-size:0.71rem; color:var(--text-muted); display:block; margin-top:1px;">
+              Kapsadığı 12 Ay: <strong>${per.firstMonthTitle} – ${per.lastMonthTitle}</strong> ${pIdx > 1 ? `• <em style="color:#0284c7;">(${pIdx - 1}. Yıl Sonu Kira Artış Dönemi)</em>` : '• <em>(İlk Giriş Dönemi)</em>'}
+            </span>
+            <div style="margin-top:4px;">${statusBadge}</div>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <input type="number" id="histPeriodInput_${pIdx}" class="form-control" style="width:135px; height:34px; font-weight:800;" min="0" step="100" value="${detectedRent > 0 ? detectedRent : ''}" placeholder="${pIdx}. Dönem Aylık ₺" />
+            <button type="button" class="btn-primary-sm" style="height:34px; background:#00a878 !important;" onclick="applyContractPeriodRent(${pIdx}, true)" title="${pIdx}. kira döneminin (${per.firstMonthTitle} - ${per.lastMonthTitle}) kiralarını her ayın kendi ödeme günündeki altın/dolar kurundan ÖDENDİ olarak kaydet">
+              <i class="ph-bold ph-check"></i> Dönemi Ödendi Kaydet
             </button>
-          ` : ''}
+            <button type="button" class="btn-outline-sm" style="height:34px;" onclick="applyContractPeriodRent(${pIdx}, false)" title="Sadece ${pIdx}. kira döneminin aylık kira tahakkukunu güncelle">
+              Tahakkuk Güncelle
+            </button>
+            ${canClearPeriod ? `
+              <button type="button" class="btn-danger-sm" style="height:34px; padding:0 8px;" onclick="clearContractPeriodRent(${pIdx})" title="${pIdx}. kira dönemi kayıtlarını tamamen sil / sıfırla">
+                <i class="ph-bold ph-trash"></i> Dönemi Sil
+              </button>
+            ` : ''}
+          </div>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding-top:4px; border-top:1px dashed var(--border-color);">
+          <span style="font-size:0.66rem; color:var(--text-muted); margin-right:2px;">Tek Ay Düzenle/Sil:</span>
+          ${monthPillsHtml}
         </div>
       </div>
     `;
@@ -5549,6 +5747,140 @@ function clearContractPeriodRent(periodIndex) {
   renderHistoricalRentsModalBody();
   renderAll();
   showToast(`🗑️ ${periodIndex}. Kira Dönemi kayıtları sıfırlandı`);
+}
+
+function quickDeleteSingleMonthPayment(propId, periodKey) {
+  if (!checkLicenseWritePermission(false)) return;
+  const prop = state.properties.find(p => p.id === propId);
+  const rec = state.payments[`${propId}_${periodKey}`];
+  if (!prop || !rec) {
+    showToast('Bu aya ait silinecek özel kayıt bulunmuyor');
+    return;
+  }
+  const amtTxt = Number(rec.paidAmount || 0) > 0 ? formatCurrency(rec.paidAmount) : formatCurrency(rec.expectedAmount || 0);
+  if (!confirm(`"${prop.name}" — ${getPeriodTitle(periodKey)} dönemine ait (${amtTxt}) kira kaydını tamamen silmek istiyor musunuz?`)) return;
+
+  if (Number(rec.paidAmount || 0) > 0) {
+    state.paymentAuditLog.unshift({
+      id: 'aud_' + Date.now(),
+      timestamp: `${new Date().toISOString().slice(0, 10)} ${new Date().toTimeString().slice(0, 5)}`,
+      propertyId: prop.id,
+      propertyName: prop.name,
+      tenantName: prop.tenantName,
+      periodKey,
+      amount: rec.paidAmount,
+      method: rec.method || 'Banka Havale/EFT',
+      actionType: 'İPTAL / KAYIT SİLİNDİ',
+      note: `${getPeriodTitle(periodKey)} kira kaydı silindi`
+    });
+  }
+  if (rec.receiptMediaKey) {
+    deleteMediaVaultItem(rec.receiptMediaKey);
+  }
+  delete state.payments[`${propId}_${periodKey}`];
+  saveState();
+  if (document.getElementById('historicalRentsModal')?.classList.contains('open')) {
+    renderHistoricalRentsModalBody();
+  }
+  renderAll();
+  showToast(`🗑️ ${prop.name} — ${getPeriodTitle(periodKey)} kira kaydı silindi`);
+}
+
+function purgePrePurchaseOrphanPayments(propId) {
+  if (!checkLicenseWritePermission(false)) return;
+  const prop = state.properties.find(p => p.id === propId);
+  if (!prop) return;
+  const purchaseIso = normalizeDateIso(prop.purchaseDate || '');
+  if (!purchaseIso) return;
+  const purchaseYm = purchaseIso.slice(0, 7);
+
+  const keysToDelete = Object.keys(state.payments || {}).filter(k => {
+    if (!k.startsWith(`${prop.id}_`)) return false;
+    const pKey = k.slice(prop.id.length + 1);
+    return /^\d{4}-\d{2}$/.test(pKey) && pKey < purchaseYm;
+  });
+
+  if (keysToDelete.length === 0) {
+    showToast('Alış tarihi öncesine ait kayıt bulunmadı');
+    return;
+  }
+
+  if (!confirm(`"${prop.name}" taşınmazının alış tarihi (${formatDateTR(purchaseIso)}) öncesine ait ${keysToDelete.length} adet eski kira kaydını kalıcı olarak silmek istiyor musunuz?`)) return;
+
+  keysToDelete.forEach(k => delete state.payments[k]);
+  saveState();
+  if (document.getElementById('historicalRentsModal')?.classList.contains('open')) {
+    renderHistoricalRentsModalBody();
+  }
+  renderAll();
+  showToast(`🗑️ Alış tarihi öncesi ${keysToDelete.length} adet eski kira kaydı temizlendi ✅`);
+}
+
+function purgeOrphanPaymentsOutsidePeriods(propId) {
+  if (!checkLicenseWritePermission(false)) return;
+  const prop = state.properties.find(p => p.id === propId);
+  if (!prop) return;
+  const periods = buildContractRentalPeriodsForProperty(prop);
+  const covered = new Set();
+  periods.forEach(per => per.months.forEach(m => covered.add(m.pKey)));
+  const purchaseIso = normalizeDateIso(prop.purchaseDate || '');
+  const purchaseYm = purchaseIso ? purchaseIso.slice(0, 7) : '';
+
+  const keysToDelete = Object.keys(state.payments || {}).filter(k => {
+    if (!k.startsWith(`${prop.id}_`)) return false;
+    const pKey = k.slice(prop.id.length + 1);
+    if (!/^\d{4}-\d{2}$/.test(pKey)) return false;
+    return !covered.has(pKey) || (purchaseYm && pKey < purchaseYm);
+  });
+
+  if (keysToDelete.length === 0) return;
+  if (!confirm(`"${prop.name}" taşınmazının alış / sözleşme başlangıç tarihi öncesinde kalmış ${keysToDelete.length} adet eski kira kaydını tamamen silmek istiyor musunuz?`)) return;
+
+  keysToDelete.forEach(k => delete state.payments[k]);
+  saveState();
+  renderHistoricalRentsModalBody();
+  renderAll();
+  showToast(`🗑️ ${keysToDelete.length} adet eski dönem kaydı tamamen temizlendi ✅`);
+}
+
+function clearHistoricalCustomRange() {
+  if (!checkLicenseWritePermission(false)) return;
+  const propId = document.getElementById('histRentPropertySelect')?.value;
+  const prop = state.properties.find(p => p.id === propId);
+  if (!prop) return;
+
+  const startYm = document.getElementById('histRangeStartMonth')?.value || '';
+  const endYm = document.getElementById('histRangeEndMonth')?.value || '';
+  if (!startYm || !endYm || startYm > endYm) {
+    alert('Lütfen silmek istediğiniz geçerli Başlangıç ve Bitiş Ayını seçin.');
+    return;
+  }
+
+  let [y, m] = startYm.split('-').map(Number);
+  const [endY, endM] = endYm.split('-').map(Number);
+  const keys = [];
+  let safety = 0;
+  while ((y < endY || (y === endY && m <= endM)) && safety < 180) {
+    safety++;
+    const pKey = `${y}-${String(m).padStart(2, '0')}`;
+    if (state.payments[`${prop.id}_${pKey}`]) {
+      keys.push(`${prop.id}_${pKey}`);
+    }
+    m++;
+    if (m > 12) { m = 1; y++; }
+  }
+
+  if (keys.length === 0) {
+    showToast(`${startYm} – ${endYm} aralığında silinecek kayıt bulunamadı`);
+    return;
+  }
+  if (!confirm(`"${prop.name}" için ${startYm} – ${endYm} aralığındaki ${keys.length} aylık kira kaydını silmek istiyor musunuz?`)) return;
+
+  keys.forEach(k => delete state.payments[k]);
+  saveState();
+  renderHistoricalRentsModalBody();
+  renderAll();
+  showToast(`🗑️ ${startYm} – ${endYm} arası (${keys.length} Ay) kira kayıtları silindi`);
 }
 
 function openTenantFullHistoryFromHistModal() {
