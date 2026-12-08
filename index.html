@@ -746,12 +746,12 @@
                   <p>Verileriniz silinmeden GitHub üzerinden en son RENTORA sürümünü denetler</p>
                 </div>
               </div>
-              <span class="status-pill pill-paid" id="currentAppVersionBadge">v1.3.6</span>
+              <span class="status-pill pill-paid" id="currentAppVersionBadge">v1.3.7</span>
             </div>
 
             <div id="inAppUpdateStatusBox" class="compact-row" style="margin-bottom:10px;">
               <div>
-                <strong style="font-size:0.84rem; display:block;" id="updateCheckTitle">Güncel Sürüm Kullanılıyor (v1.3.6)</strong>
+                <strong style="font-size:0.84rem; display:block;" id="updateCheckTitle">Güncel Sürüm Kullanılıyor (v1.3.7)</strong>
                 <span style="font-size:0.73rem; color:var(--text-muted);" id="updateCheckDesc">Son denetim: Bugün • Tüm gayrimenkul ve tahsilat verileriniz güvende.</span>
               </div>
               <button type="button" class="btn-primary-sm" onclick="checkAndApplyInAppUpdate()">
@@ -1759,12 +1759,15 @@
               <input type="number" id="histRangeRentAmount" class="form-control" min="1" step="100" placeholder="Örn: 12500" />
             </div>
           </div>
-          <div class="form-row-2" style="margin-top:8px;">
+          <div class="form-row-3" style="margin-top:8px;">
             <button type="button" class="btn-primary-full" onclick="applyHistoricalCustomRange(true)">
-              <i class="ph-bold ph-check-circle"></i> Bu Aralığı "Ödendi" Olarak Kaydet
+              <i class="ph-bold ph-check-circle"></i> Bu Aralığı "Ödendi" Kaydet
             </button>
             <button type="button" class="btn-outline-full" onclick="applyHistoricalCustomRange(false)">
-              <i class="ph-bold ph-note-pencil"></i> Sadece Kira Tahakkuklarını Güncelle
+              <i class="ph-bold ph-note-pencil"></i> Sadece Tahakkuk Güncelle
+            </button>
+            <button type="button" class="btn-danger-outline" style="width:100%; justify-content:center;" onclick="clearHistoricalCustomRange()">
+              <i class="ph-bold ph-trash"></i> Bu Aralıktaki Kayıtları Sil
             </button>
           </div>
         </div>
