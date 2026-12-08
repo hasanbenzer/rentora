@@ -4396,6 +4396,77 @@ html, body {
   cursor: pointer;
 }
 
+/* v1.3.8 — Clean Progressive Disclosure (<details>) & Simplified Quick Action Grid */
+.clean-details-accordion {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+
+.clean-details-accordion[open] {
+  border-color: rgba(2, 132, 199, 0.35);
+}
+
+.clean-details-accordion > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 10px 13px;
+  font-size: 0.79rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  user-select: none;
+  background: rgba(148, 163, 184, 0.06);
+}
+
+.clean-details-accordion > summary::-webkit-details-marker {
+  display: none;
+}
+
+.clean-details-accordion > summary::after {
+  content: "▾";
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  transition: transform 0.15s ease;
+  margin-left: auto;
+}
+
+.clean-details-accordion[open] > summary {
+  color: var(--primary);
+  border-bottom: 1px solid var(--border-color);
+  background: rgba(2, 132, 199, 0.05);
+}
+
+.clean-details-accordion[open] > summary::after {
+  transform: rotate(180deg);
+}
+
+.clean-details-body {
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.qhub-2x2-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+@media (max-width: 460px) {
+  .qhub-2x2-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+
 
 
 
