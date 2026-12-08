@@ -8,7 +8,7 @@ const MEMBERS_REGISTRY_KEY = 'rentora_members_registry_v1';
 const ACTIVE_SESSION_KEY = 'rentora_active_member_session_v1';
 const SERVER_API_TOKEN_KEY = 'rentora_lan_api_token_v1';
 const REMEMBERED_BACKUP_PASS_KEY = 'rentora_device_backup_pass_v1';
-const CURRENT_APP_VERSION = '1.3.7';
+const CURRENT_APP_VERSION = '1.3.8';
 const AUTH_GATE_STORAGE_KEY = 'rentora_device_auth_token_v1';
 const AUTH_EXPECTED_SHA256 = 'e218ae2a89bd223788f205564aed0c31b711a49ec697f66ccd1e6799f38bb62c';
 const LEGACY_KEYS = ['rentora_enterprise_v1', 'avigen_kira_takip_v1'];
@@ -2470,91 +2470,98 @@ function openPropertyQuickActionSheet(propId, periodKey = getPeriodKey()) {
       </div>
     ` : ''}
 
-    <div class="quick-hub-grid">
+    <div class="qhub-2x2-grid">
       ${isRented ? `
         <button class="qhub-btn primary" onclick="closeModal('detailModal'); openPaymentModal('${prop.id}', '${periodKey}')">
           <i class="ph-bold ph-hand-coins"></i>
           <div>
-            <strong>${info.status === 'paid' ? 'Tahsilat Detayı / İptal' : 'Kira Tahsilatı Gir'}</strong>
-            <span>${getPeriodTitle(periodKey)} ödemesini kaydet</span>
+            <strong>${info.status === 'paid' ? 'Tahsilatı Düzenle' : 'Kira Tahsilatı Gir'}</strong>
+            <span>${getPeriodTitle(periodKey)}</span>
           </div>
         </button>
       ` : ''}
 
-      <button class="qhub-btn purple" onclick="closeModal('detailModal'); openPropertyModal('${prop.id}')">
-        <i class="ph-bold ph-pencil-simple-line"></i>
-        <div>
-          <strong>Mülk & Kiracı Bilgilerini Düzenle</strong>
-          <span>Kira tutarı, kiracı, telefon veya sözleşme değiştir</span>
-        </div>
-      </button>
-
       <button class="qhub-btn blue" onclick="closeModal('detailModal'); openHistoricalRentsModal('${prop.id}')">
         <i class="ph-bold ph-clock-counter-clockwise"></i>
         <div>
-          <strong>📅 Kira Dönemi Bazlı Geçmiş Kiraları & Ödemeleri Düzenle</strong>
-          <span>Kiracı giriş tarihine (Örn: 15.07.2023 – 15.07.2024) göre yıllık dönem kiralarını gir</span>
-        </div>
-      </button>
-
-      <button class="qhub-btn blue" onclick="openTenantFullHistoryModal('${prop.id}')">
-        <i class="ph-bold ph-scroll"></i>
-        <div>
-          <strong>📜 Kiracı Giriş Tarihinden İtibaren Tam Sicil Kaydı Dökümü</strong>
-          <span>Girdiği tarihten bugüne tüm kira dönemleri, ödemeler ve altın/dolar karşılıkları</span>
+          <strong>Geçmiş Dönem Kiraları</strong>
+          <span>Eski dönemleri gir / sil</span>
         </div>
       </button>
 
       <button class="qhub-btn purple" onclick="openPropertyAmortizationDetailModal('${prop.id}')">
         <i class="ph-bold ph-coins"></i>
         <div>
-          <strong>⚖️ Mülk Bazında Ödenen Kiralara Göre Aylık Amortisman Detayı</strong>
-          <span>Her ay ödenen kiranın ödeme günkü altın/dolar kuru ve kalan maliyet tablosu</span>
+          <strong>Amortisman Raporu</strong>
+          <span>Altın & Dolar aylık detay</span>
         </div>
       </button>
 
-      ${isRented ? `
-        <button class="qhub-btn whatsapp" onclick="sendReminderWhatsApp('${prop.id}', '${periodKey}')">
-          <i class="ph-fill ph-whatsapp-logo"></i>
-          <div>
-            <strong>WhatsApp Hatırlatma / IBAN Gönder</strong>
-            <span>Kiracıya tek tuşla bu ayın ödeme mesajını gönder</span>
-          </div>
-        </button>
-
-        <button class="qhub-btn whatsapp" onclick="sendYearlyTenantStatementWhatsApp('${prop.id}', ${activeYear})">
-          <i class="ph-bold ph-list-checks"></i>
-          <div>
-            <strong>📲 Kiracıya ${activeYear} Yılı 12 Aylık Hesap Ekstresi Gönder (WhatsApp)</strong>
-            <span>Ödenen tüm ayları ve kalan bakiyeyi toplu liste olarak gönder</span>
-          </div>
-        </button>
-      ` : ''}
-
-      <button class="qhub-btn blue" onclick="openPropertyDetailModal('${prop.id}')">
-        <i class="ph-bold ph-calendar-check"></i>
+      <button class="qhub-btn" onclick="closeModal('detailModal'); openPropertyModal('${prop.id}')">
+        <i class="ph-bold ph-pencil-simple-line"></i>
         <div>
-          <strong>12 Aylık Ödeme Karnesi & 360° Dosya</strong>
-          <span>Tüm ayları, geçmiş kiracıları ve tapu detayını gör</span>
-        </div>
-      </button>
-
-      <button class="qhub-btn pink" onclick="closeModal('detailModal'); switchTab('reports'); selectPropertyForCalc('${prop.id}')">
-        <i class="ph-bold ph-trend-up"></i>
-        <div>
-          <strong>TÜFE Kira Artış (Zam) Hesapla</strong>
-          <span>Sözleşme bitiş: ${formatDateTR(prop.contractEnd)}</span>
-        </div>
-      </button>
-
-      <button class="qhub-btn" onclick="closeModal('detailModal'); quickOpenLegalDoc('${prop.type === 'Dükkan' || prop.type === 'Ofis' ? 'isyeri_sozlesme' : 'konut_sozlesme'}', '${prop.id}')">
-        <i class="ph-bold ph-file-pdf"></i>
-        <div>
-          <strong>Kira Sözleşmesi / Tahliye Taahhüdü PDF</strong>
-          <span>Otomatik doldurulmuş resmi belge üret</span>
+          <strong>Mülk & Kiracı Düzenle</strong>
+          <span>Kira, tarih ve kiracı bilgisi</span>
         </div>
       </button>
     </div>
+
+    <details class="clean-details-accordion">
+      <summary><i class="ph-bold ph-dots-three-circle"></i> Diğer İşlemler (WhatsApp, Kiracı Sicili, TÜFE Zam & Sözleşme PDF)</summary>
+      <div class="clean-details-body">
+        <div class="quick-hub-grid" style="margin-top:0;">
+          ${isRented ? `
+            <button class="qhub-btn whatsapp" onclick="sendReminderWhatsApp('${prop.id}', '${periodKey}')">
+              <i class="ph-fill ph-whatsapp-logo"></i>
+              <div>
+                <strong>WhatsApp Hatırlatma & IBAN Gönder</strong>
+                <span>Bu ayın ödeme mesajını ilet</span>
+              </div>
+            </button>
+
+            <button class="qhub-btn whatsapp" onclick="sendYearlyTenantStatementWhatsApp('${prop.id}', ${activeYear})">
+              <i class="ph-bold ph-list-checks"></i>
+              <div>
+                <strong>${activeYear} Yılı Hesap Ekstresi (WhatsApp)</strong>
+                <span>Ödenen ayları ve kalan borcu gönder</span>
+              </div>
+            </button>
+          ` : ''}
+
+          <button class="qhub-btn blue" onclick="openTenantFullHistoryModal('${prop.id}')">
+            <i class="ph-bold ph-scroll"></i>
+            <div>
+              <strong>Kiracı Tam Sicil Dökümü</strong>
+              <span>Giriş tarihinden bugüne tüm ödemeler</span>
+            </div>
+          </button>
+
+          <button class="qhub-btn pink" onclick="closeModal('detailModal'); switchTab('reports'); selectPropertyForCalc('${prop.id}')">
+            <i class="ph-bold ph-trend-up"></i>
+            <div>
+              <strong>TÜFE Kira Artış (Zam) Hesapla</strong>
+              <span>Yasal artış oranıyla yeni kira hesapla</span>
+            </div>
+          </button>
+
+          <button class="qhub-btn" onclick="closeModal('detailModal'); quickOpenLegalDoc('${prop.type === 'Dükkan' || prop.type === 'Ofis' ? 'isyeri_sozlesme' : 'konut_sozlesme'}', '${prop.id}')">
+            <i class="ph-bold ph-file-pdf"></i>
+            <div>
+              <strong>Kira Sözleşmesi / Taahhütname PDF</strong>
+              <span>Hazır doldurulmuş resmi belge</span>
+            </div>
+          </button>
+
+          <button class="qhub-btn blue" onclick="openPropertyDetailModal('${prop.id}')">
+            <i class="ph-bold ph-calendar-check"></i>
+            <div>
+              <strong>360° Mülk Dosyası & Tapu Özeti</strong>
+              <span>12 ay karne, masraflar ve eski kiracılar</span>
+            </div>
+          </button>
+        </div>
+      </div>
+    </details>
   `;
   openModal('detailModal');
 }
@@ -3619,11 +3626,14 @@ function renderTufeCalculatorView() {
 }
 
 function selectPropertyForCalc(propId) {
+  const acc = document.getElementById('tufeCalcAccordion');
+  if (acc) acc.open = true;
   const sel = document.getElementById('calcPropertySelect');
   if (sel) {
     sel.value = propId;
     onCalcPropertyChange();
   }
+  setTimeout(() => acc?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 100);
 }
 
 const OFFICIAL_TUIK_12M_TUFE_RATES = {
@@ -5189,6 +5199,8 @@ function openPropertyModal(propId = null) {
   }
   const propFileInp = document.getElementById('propMediaVaultFileInput');
   if (propFileInp) propFileInp.value = '';
+  const propAcc = document.getElementById('propExtraDetailsAccordion');
+  if (propAcc) propAcc.open = false;
   renderPropertyMediaVaultPreview();
   togglePropertyTenantQuickFields();
   updatePropertyAcquisitionAutoPreview();
@@ -6205,8 +6217,13 @@ function openPaymentModal(propId, periodKey = getPeriodKey(), showSelector = fal
   const submitBtn = document.getElementById('btnConfirmPaymentSubmit');
   if (submitBtn) {
     submitBtn.innerHTML = info.status === 'paid'
-      ? `<i class="ph-bold ph-floppy-disk"></i> Tahakkuk & Tahsilatı Güncelle`
-      : `<i class="ph-bold ph-check-circle"></i> Kaydet / Tahsilatı Onayla`;
+      ? `<i class="ph-bold ph-floppy-disk"></i> Kaydet / Güncelle`
+      : `<i class="ph-bold ph-check-circle"></i> Tahsilatı Onayla`;
+  }
+
+  const payAcc = document.getElementById('payExtraDetailsAccordion');
+  if (payAcc) {
+    payAcc.open = Boolean(info.payment?.receiptMediaKey || info.payment?.customFx);
   }
 
   updatePaymentFxEquivalentPreview();
@@ -6222,12 +6239,9 @@ function renderQuickPaymentPills(info, todayIso, accrualDateIso) {
   if (!pillsBox) return;
 
   pillsBox.innerHTML = `
-    <span style="font-size:0.72rem; color:var(--text-muted);">Hızlı Seçim:</span>
     <button type="button" class="rate-pill" onclick="document.getElementById('payAmountInput').value=${targetFull}; updatePaymentFxEquivalentPreview();">Tamamı (${formatCurrency(targetFull)})</button>
     <button type="button" class="rate-pill" onclick="document.getElementById('payAmountInput').value=${Math.round(targetFull / 2)}; updatePaymentFxEquivalentPreview();">%50 Kısmi</button>
-    <button type="button" class="rate-pill" onclick="document.getElementById('payAmountInput').value=0; updatePaymentFxEquivalentPreview();">📝 Sadece Tahakkuk (0 ₺ Ödeme)</button>
-    <button type="button" class="rate-pill" onclick="setQuickPaymentDate('${todayIso}')">📅 Bugün (${formatDateTR(todayIso)})</button>
-    <button type="button" class="rate-pill" onclick="setQuickPaymentDate('${accrualDateIso}')">🗓️ Tahakkuk (${formatDateTR(accrualDateIso)})</button>
+    <button type="button" class="rate-pill" onclick="setQuickPaymentDate('${todayIso}')">📅 Bugün</button>
   `;
 }
 
