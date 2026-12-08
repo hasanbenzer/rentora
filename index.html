@@ -143,8 +143,8 @@
             <span class="notif-dot" id="notifBadgeCount" style="display:none;">0</span>
           </button>
 
-          <button class="icon-btn" onclick="openQrModal()" title="Telefona Kur">
-            <i class="ph-bold ph-qr-code"></i>
+          <button class="icon-btn" onclick="switchTab('documents'); switchSubManagement('settings')" title="IBAN, Ayarlar & Yedekleme">
+            <i class="ph-fill ph-gear-six"></i>
           </button>
 
           <button class="icon-btn" onclick="switchTab('documents'); switchSubManagement('license')" title="Üyelik, Lisans & Güncelleme">
@@ -284,16 +284,7 @@
           </button>
         </div>
 
-        <!-- 3. GENEL TAHSİLAT GRAFİĞİ (FULL-WIDTH COMPACT CARD) -->
-        <div class="home-mini-chart-card" style="margin-bottom:10px;" onclick="openVisualAnalyticsModal()">
-          <div class="hmc-head">
-            <span class="hmc-title"><i class="ph-fill ph-chart-bar"></i> Genel Tahsilat Grafiği</span>
-            <span class="hmc-badge" id="homeColChartBadge">Detay</span>
-          </div>
-          <div id="homeGeneralCollectionChart" class="hmc-body"></div>
-        </div>
-
-        <!-- 4. SINGLE-SCREEN PROPERTY LIST WITH INSTANT FILTER & ONE-TAP ACTIONS -->
+        <!-- 3. SINGLE-SCREEN PROPERTY LIST WITH INSTANT FILTER & ONE-TAP ACTIONS -->
         <div class="cockpit-grid-header">
           <div class="cgh-top-row">
             <span class="cgh-title" id="homeListHeaderTitle"><i class="ph-fill ph-buildings"></i> Gayrimenkullerim & Bu Ayki Durum</span>
@@ -303,7 +294,7 @@
               <i class="ph-bold ph-plus-circle"></i> Mülk Ekle
             </button>
             <button type="button" class="cgh-link history-pill" onclick="openHistoricalRentsModal()">
-              <i class="ph-bold ph-clock-counter-clockwise"></i> Geçmiş Yıl Kiraları
+              <i class="ph-bold ph-clock-counter-clockwise"></i> Geçmiş Kiralar
             </button>
             <button type="button" class="cgh-link collect-pill" onclick="openQuickCollectSelector()">
               <i class="ph-bold ph-hand-coins"></i> Hızlı Tahsilat
@@ -312,10 +303,10 @@
         </div>
         <div id="dashboardQuickPropertiesBoard" class="cockpit-10-grid"></div>
 
-        <!-- 5. AMORTİSMAN (GERİ DÖNÜŞ — ALTIN & DOLAR) BÖLÜMÜ (GAYRİMENKULLERİN ALTINDA TAM GENİŞLİK) -->
+        <!-- 4. AMORTİSMAN (GERİ DÖNÜŞ — ALTIN & DOLAR) BÖLÜMÜ (GAYRİMENKULLERİN ALTINDA TAM GENİŞLİK) -->
         <div class="home-mini-chart-card" style="margin-top:12px;" onclick="switchTab('reports'); selectReportCard('breakeven_roi')">
           <div class="hmc-head">
-            <span class="hmc-title"><i class="ph-fill ph-scales"></i> Amortisman (Geri Dönüş — Altın & Dolar)</span>
+            <span class="hmc-title"><i class="ph-fill ph-scales"></i> Amortisman Özeti (Altın & Dolar)</span>
             <div class="amort-unit-toggle" onclick="event.stopPropagation()">
               <button type="button" class="aut-btn active" data-aunit="XAU" onclick="setAmortizationUnit('XAU')">🪙 Altın</button>
               <button type="button" class="aut-btn" data-aunit="USD" onclick="setAmortizationUnit('USD')">💵 Dolar</button>
@@ -326,6 +317,8 @@
 
         <!-- Hidden containers populated for instant modal popups -->
         <div style="display:none;">
+          <span id="homeColChartBadge"></span>
+          <div id="homeGeneralCollectionChart"></div>
           <div id="dashboardDonutChartBox"></div>
           <div id="dashboardPropertyRankingBars"></div>
           <div id="dashboardUpcomingList"></div>
@@ -477,17 +470,13 @@
 
         <div id="collectionsCardsList" class="cards-list"></div>
 
-        <!-- Audit Log -->
-        <div class="panel-card" style="margin-top: 16px;">
-          <div class="panel-card-header">
-            <div class="panel-icon bg-emerald"><i class="ph-fill ph-clock-counter-clockwise"></i></div>
-            <div>
-              <h3>Son Tahsilat Hareketleri</h3>
-              <p>Yapılan ödemeler, kısmi tahsilatlar ve iptal kayıtları</p>
-            </div>
+        <!-- Audit Log (Collapsible to reduce visual clutter) -->
+        <details class="clean-details-accordion" style="margin-top: 14px;">
+          <summary><i class="ph-bold ph-clock-counter-clockwise"></i> Son Tahsilat İşlem Geçmişini Gör (İsteğe Bağlı)</summary>
+          <div class="clean-details-body">
+            <div id="paymentTransactionsAuditList" class="compact-list"></div>
           </div>
-          <div id="paymentTransactionsAuditList" class="compact-list"></div>
-        </div>
+        </details>
       </section>
 
       <!-- ===================================================================
@@ -566,17 +555,10 @@
           <div id="reportPropertyMonthlyAmortBox" style="margin-top:14px;"></div>
         </div>
 
-        <!-- Built-in TÜFE Rent Increase Calculator right inside Reports/Zam Tab -->
-        <div class="panel-card">
-          <div class="panel-card-header">
-            <div style="display:flex; align-items:center; gap:10px;">
-              <div class="panel-icon bg-amber"><i class="ph-fill ph-trend-up"></i></div>
-              <div>
-                <h3>TÜFE Kira Artış (Zam) Hesaplama & Uygulama</h3>
-                <p>Mülkü seçin, TÜFE oranıyla yeni kirayı hesaplayıp tek tuşla mülke uygulayın</p>
-              </div>
-            </div>
-          </div>
+        <!-- Built-in TÜFE Rent Increase Calculator (Collapsible so Reports stay clean until needed) -->
+        <details class="clean-details-accordion" id="tufeCalcAccordion" style="margin-top: 12px;">
+          <summary><i class="ph-bold ph-trend-up"></i> 📈 TÜFE Kira Artış (Zam) Hesapla & Uygula (Açmak İçin Dokunun)</summary>
+          <div class="clean-details-body">
 
           <div class="form-grid">
             <div class="form-row-2">
@@ -654,20 +636,21 @@
               </button>
             </div>
           </div>
-        </div>
+          </div>
+        </details>
       </section>
 
       <!-- ===================================================================
-           TAB 5: BELGELER, ASİSTAN & AYARLAR (DOCUMENTS & MANAGEMENT)
+           TAB 5: BELGELER, AYARLAR & YEDEKLEME (DOCUMENTS & MANAGEMENT)
            =================================================================== -->
       <section class="tab-view" id="view-documents">
         <div class="filter-chips" id="mgmtSubNavChips" style="margin-bottom: 14px;">
-          <button class="chip active" data-msub="docs_hub" onclick="switchSubManagement('docs_hub')">📄 14 Sözleşme & Belge (PDF)</button>
-          <button class="chip" data-msub="license" onclick="switchSubManagement('license')">👑 Üyelik, Lisans & Güncelleme</button>
-          <button class="chip" data-msub="assistant" onclick="switchSubManagement('assistant')">🤖 Akıllı Kira Asistanı</button>
-          <button class="chip" data-msub="calendar" onclick="switchSubManagement('calendar')">📅 Ödeme Takvimi</button>
-          <button class="chip" data-msub="finance" onclick="switchSubManagement('finance')">🔧 Nadir Gider/Bakım</button>
-          <button class="chip" data-msub="settings" onclick="switchSubManagement('settings')">⚙️ IBAN & Yedekleme</button>
+          <button class="chip active" data-msub="docs_hub" onclick="switchSubManagement('docs_hub')">📄 Sözleşme & Makbuz</button>
+          <button class="chip" data-msub="settings" onclick="switchSubManagement('settings')">⚙️ Ayarlar & Yedek</button>
+          <button class="chip" data-msub="license" onclick="switchSubManagement('license')">👑 Lisans & Güncelleme</button>
+          <button class="chip" data-msub="finance" onclick="switchSubManagement('finance')">🔧 Masraf Kaydı</button>
+          <button class="chip" data-msub="calendar" onclick="switchSubManagement('calendar')">📅 Vade Takvimi</button>
+          <button class="chip" data-msub="assistant" onclick="switchSubManagement('assistant')">🤖 Asistan</button>
         </div>
 
         <!-- 5.0: ÜYELİK, LİSANS, AYLIK/YILLIK ABONELİK & UYGULAMA İÇİ GÜNCELLEME MERKEZİ -->
@@ -746,12 +729,12 @@
                   <p>Verileriniz silinmeden GitHub üzerinden en son RENTORA sürümünü denetler</p>
                 </div>
               </div>
-              <span class="status-pill pill-paid" id="currentAppVersionBadge">v1.3.7</span>
+              <span class="status-pill pill-paid" id="currentAppVersionBadge">v1.3.8</span>
             </div>
 
             <div id="inAppUpdateStatusBox" class="compact-row" style="margin-bottom:10px;">
               <div>
-                <strong style="font-size:0.84rem; display:block;" id="updateCheckTitle">Güncel Sürüm Kullanılıyor (v1.3.7)</strong>
+                <strong style="font-size:0.84rem; display:block;" id="updateCheckTitle">Güncel Sürüm Kullanılıyor (v1.3.8)</strong>
                 <span style="font-size:0.73rem; color:var(--text-muted);" id="updateCheckDesc">Son denetim: Bugün • Tüm gayrimenkul ve tahsilat verileriniz güvende.</span>
               </div>
               <button type="button" class="btn-primary-sm" onclick="checkAndApplyInAppUpdate()">
@@ -1008,6 +991,14 @@
                 <i class="ph ph-upload-simple"></i>
                 <input type="file" accept=".json" style="display: none;" onchange="restoreBackupJson(event)" />
               </label>
+              <button type="button" class="btn-action-row" onclick="openQrModal()">
+                <i class="ph-bold ph-qr-code text-indigo"></i>
+                <div class="btn-action-text">
+                  <strong>📱 Telefona Kurulum QR Kodu & Bağlantı Adresi</strong>
+                  <span>Telefon kamerasıyla okutarak ana ekrana kurun</span>
+                </div>
+                <i class="ph ph-caret-right"></i>
+              </button>
               <button type="button" class="btn-action-row" onclick="resetTo10PropertyDemoConfirm()">
                 <i class="ph-fill ph-arrows-clockwise text-sky"></i>
                 <div class="btn-action-text">
@@ -1042,8 +1033,8 @@
         <span>Rapor & Zam</span>
       </button>
       <button class="nav-tab" data-tab="documents" onclick="switchTab('documents')">
-        <i class="ph-fill ph-file-text"></i>
-        <span>Belgeler</span>
+        <i class="ph-fill ph-sliders-horizontal"></i>
+        <span>Belge & Ayar</span>
       </button>
     </nav>
   </div>
@@ -1058,7 +1049,7 @@
       <form id="propertyForm" class="modal-body" onsubmit="savePropertyForm(event)">
         <input type="hidden" id="propId" />
 
-        <div class="form-section-title">1. Gayrimenkul Bilgileri</div>
+        <div class="form-section-title">1. Temel Mülk & Kira Bilgisi</div>
         <div class="form-row-2">
           <div class="form-group">
             <label>Gayrimenkul Adı / Tanımı *</label>
@@ -1096,8 +1087,8 @@
         </div>
 
         <div id="propQuickTenantBox">
-          <div class="form-section-title">2. Kiracı & Sözleşme Bilgileri</div>
-          <div class="form-row-3">
+          <div class="form-section-title">2. Kiracı & Giriş Tarihi</div>
+          <div class="form-row-2">
             <div class="form-group">
               <label>Kiracı Ad Soyad / Firma</label>
               <input type="text" id="propQuickTenantName" class="form-control" placeholder="Ahmet Yılmaz" />
@@ -1106,144 +1097,151 @@
               <label>Kiracı Telefon (WhatsApp)</label>
               <input type="tel" id="propQuickTenantPhone" class="form-control" placeholder="0532 000 00 00" />
             </div>
-            <div class="form-group">
-              <label>Kira Ödeme Günü (Ayın Kaçı?)</label>
-              <input type="number" id="propDueDay" class="form-control" min="1" max="31" value="5" />
-            </div>
           </div>
-          <div class="form-row-3">
+          <div class="form-row-2">
             <div class="form-group">
-              <label>Sözleşme Başlangıç</label>
+              <label>Kira Giriş / Sözleşme Başlangıç</label>
               <input type="date" id="propContractStart" class="form-control" />
             </div>
             <div class="form-group">
-              <label>Sözleşme Bitiş / Zam Tarihi</label>
-              <input type="date" id="propContractEnd" class="form-control" />
-            </div>
-            <div class="form-group">
-              <label>Alınan Depozito (₺)</label>
-              <input type="number" id="propDepositAmount" class="form-control" placeholder="64000" />
+              <label>Ödeme Günü (Her Ayın Kaçı?)</label>
+              <input type="number" id="propDueDay" class="form-control" min="1" max="31" value="5" />
             </div>
           </div>
         </div>
 
-        <div class="form-section-title">3. Edinim / Alış Maliyeti (Sadece TL Girin — Altın ve Dolar Otomatik Hesaplanır)</div>
+        <div class="form-section-title">3. Alış Tarihi & Maliyeti (Amortisman Hesabı İçin)</div>
         <div class="form-row-2">
           <div class="form-group">
-            <label>Edinim (Alış) Tarihi</label>
+            <label>Alış Tarihi</label>
             <input type="date" id="propPurchaseDate" class="form-control" onchange="updatePropertyAcquisitionAutoPreview()" />
           </div>
           <div class="form-group">
-            <label>Alış / Maliyet Bedeli (TL - ₺)</label>
+            <label>TL Alış Bedeli (₺)</label>
             <input type="number" step="1000" min="0" id="propPurchasePrice" class="form-control" placeholder="Örn: 3250000" oninput="updatePropertyAcquisitionAutoPreview()" />
           </div>
         </div>
-        <div id="propAcquisitionAutoPreview" style="font-size:0.75rem; font-weight:700; color:#008f65; background:rgba(0,168,120,0.08); border:1px solid rgba(0,168,120,0.22); border-radius:9px; padding:8px 11px; margin-top:-2px; margin-bottom:6px;">
+        <div id="propAcquisitionAutoPreview" style="font-size:0.74rem; font-weight:700; color:#008f65; background:rgba(0,168,120,0.08); border:1px solid rgba(0,168,120,0.22); border-radius:9px; padding:7px 11px; margin-top:-2px; margin-bottom:6px;">
           🪙 Alış tarihi ve TL maliyet girdiğinizde o günkü Gram Altın ve Dolar karşılığı otomatik hesaplanır.
         </div>
         <button type="button" class="btn-outline-full" style="margin-bottom:6px; border-style:dashed;" onclick="openHistoricalRentsModalFromPropModal()">
-          <i class="ph-bold ph-clock-counter-clockwise"></i> 📅 Bu Mülkün Geçmiş Yıllardaki (Eski) Kira Tutarlarını & Ödemelerini Düzenle
+          <i class="ph-bold ph-clock-counter-clockwise"></i> 📅 Bu Mülkün Geçmiş Dönem Kiralarını Gir / Düzenle
         </button>
         <input type="hidden" id="propPurchaseCurrency" value="TRY" />
         <input type="hidden" id="propPurchaseCostInCurrency" value="0" />
 
-        <div class="form-section-title">4. Adres, Cadde/Sokak, m², Oda & Tapu Detayları</div>
-        <div class="form-row-3">
-          <div class="form-group">
-            <label>İl</label>
-            <input type="text" id="propCity" class="form-control" placeholder="Örn: İstanbul" />
-          </div>
-          <div class="form-group">
-            <label>İlçe</label>
-            <input type="text" id="propDistrict" class="form-control" placeholder="Örn: Kadıköy" />
-          </div>
-          <div class="form-group">
-            <label>Mahalle</label>
-            <input type="text" id="propNeighborhood" class="form-control" placeholder="Örn: Caferağa Mah." />
-          </div>
-        </div>
-
-        <div class="form-row-3">
-          <div class="form-group">
-            <label>Cadde / Bulvar</label>
-            <input type="text" id="propAvenue" class="form-control" placeholder="Örn: Bağdat Cad. / Moda Cad." />
-          </div>
-          <div class="form-group">
-            <label>Sokak</label>
-            <input type="text" id="propStreet" class="form-control" placeholder="Örn: Çiçek Sokak" />
-          </div>
-          <div class="form-group">
-            <label>Bina No / Kat / Daire No</label>
-            <input type="text" id="propBuildingDoor" class="form-control" placeholder="Örn: No:42 Kat:2 Daire:4" />
-          </div>
-        </div>
-
-        <div class="form-row-2">
-          <div class="form-group">
-            <label>Açık Adres / Tarif (İsteğe Bağlı Ek Bilgi)</label>
-            <input type="text" id="propAddress" class="form-control" placeholder="Cadde ve sokak birleşimi veya ek adres tarifi" />
-          </div>
-          <div class="form-group">
-            <label>Tapu (Ada / Parsel) & Demirbaşlar</label>
-            <input type="text" id="propDeedInfo" class="form-control" placeholder="Örn: Ada:142 Parsel:11 / Kombi, Ankastre" />
-          </div>
-        </div>
-
-        <div class="form-row-3">
-          <div class="form-group">
-            <label>Brüt m²</label>
-            <input type="number" id="propGrossM2" class="form-control" min="0" placeholder="Örn: 135" />
-          </div>
-          <div class="form-group">
-            <label>Net m²</label>
-            <input type="number" id="propNetM2" class="form-control" min="0" placeholder="Örn: 115" />
-          </div>
-          <div class="form-group">
-            <label>Oda Sayısı</label>
-            <select id="propRooms" class="form-control">
-              <option value="1+0 (Stüdyo)">1+0 (Stüdyo)</option>
-              <option value="1+1">1+1</option>
-              <option value="2+1" selected>2+1</option>
-              <option value="3+1">3+1</option>
-              <option value="3+2">3+2</option>
-              <option value="4+1">4+1</option>
-              <option value="4+2">4+2</option>
-              <option value="5+1">5+1</option>
-              <option value="5+2 ve Üzeri">5+2 ve Üzeri</option>
-              <option value="Tek Bölüm (Dükkan/Mağaza)">Tek Bölüm (Dükkan/Mağaza)</option>
-              <option value="Açık Alan + Depo">Açık Alan + Depo</option>
-              <option value="Çok Bölmeli Ofis">Çok Bölmeli Ofis</option>
-              <option value="Müstakil / Komple Bina">Müstakil / Komple Bina</option>
-              <option value="Arsa / Tarla">Arsa / Tarla</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="form-row-2">
-          <div class="form-group">
-            <label>Güncel Tahmini Mülk Değeri (₺)</label>
-            <input type="number" id="propCurrentValue" class="form-control" placeholder="Örn: 8500000" />
-          </div>
-          <div class="form-group">
-            <label>Aylık Site / Bina Aidatı (₺)</label>
-            <input type="number" id="propDues" class="form-control" placeholder="Örn: 1500" />
-          </div>
-        </div>
-
-        <div class="form-section-title">5. Mülk Fotoğrafı veya İmzalı Sözleşme Görseli (Sınırsız Cihaz Kasası)</div>
-        <div class="vault-attach-box">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-            <div>
-              <strong style="font-size:0.79rem; display:block;">🖼️ Mülk / Tapu / İmzalı Sözleşme Görseli veya PDF Ekle</strong>
-              <span style="font-size:0.7rem; color:var(--text-muted);">Tarayıcı 5 MB kotasını doldurmadan IndexedDB kasasında otomatik sıkıştırılarak saklanır.</span>
+        <!-- Collapsible Secondary Details so the form feels clean and effortless -->
+        <details class="clean-details-accordion" id="propExtraDetailsAccordion" style="margin-top:4px; margin-bottom:6px;">
+          <summary><i class="ph-bold ph-plus-circle"></i> İsteğe Bağlı Ek Detaylar (Adres, Tapu, m², Depozito, Aidat & Sözleşme Görseli)</summary>
+          <div class="clean-details-body">
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Sözleşme Bitiş / Zam Tarihi</label>
+                <input type="date" id="propContractEnd" class="form-control" />
+              </div>
+              <div class="form-group">
+                <label>Alınan Depozito (₺)</label>
+                <input type="number" id="propDepositAmount" class="form-control" placeholder="64000" />
+              </div>
             </div>
-            <label class="btn-outline-sm" style="cursor:pointer; margin:0;">
-              <i class="ph-bold ph-upload-simple"></i> Görsel / PDF Seç
-              <input type="file" id="propMediaVaultFileInput" accept="image/*,application/pdf" style="display:none;" onchange="handlePropertyMediaUpload(event)" />
-            </label>
+
+            <div class="form-row-3">
+              <div class="form-group">
+                <label>İl</label>
+                <input type="text" id="propCity" class="form-control" placeholder="Örn: İstanbul" />
+              </div>
+              <div class="form-group">
+                <label>İlçe</label>
+                <input type="text" id="propDistrict" class="form-control" placeholder="Örn: Kadıköy" />
+              </div>
+              <div class="form-group">
+                <label>Mahalle</label>
+                <input type="text" id="propNeighborhood" class="form-control" placeholder="Örn: Caferağa Mah." />
+              </div>
+            </div>
+
+            <div class="form-row-3">
+              <div class="form-group">
+                <label>Cadde / Bulvar</label>
+                <input type="text" id="propAvenue" class="form-control" placeholder="Örn: Moda Cad." />
+              </div>
+              <div class="form-group">
+                <label>Sokak</label>
+                <input type="text" id="propStreet" class="form-control" placeholder="Örn: Çiçek Sokak" />
+              </div>
+              <div class="form-group">
+                <label>Bina / Kat / Daire No</label>
+                <input type="text" id="propBuildingDoor" class="form-control" placeholder="Örn: No:42 D:4" />
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Açık Adres / Tarif</label>
+                <input type="text" id="propAddress" class="form-control" placeholder="Ek adres tarifi" />
+              </div>
+              <div class="form-group">
+                <label>Tapu (Ada / Parsel) & Demirbaşlar</label>
+                <input type="text" id="propDeedInfo" class="form-control" placeholder="Ada:142 Parsel:11 / Kombi" />
+              </div>
+            </div>
+
+            <div class="form-row-3">
+              <div class="form-group">
+                <label>Brüt m²</label>
+                <input type="number" id="propGrossM2" class="form-control" min="0" placeholder="135" />
+              </div>
+              <div class="form-group">
+                <label>Net m²</label>
+                <input type="number" id="propNetM2" class="form-control" min="0" placeholder="115" />
+              </div>
+              <div class="form-group">
+                <label>Oda Sayısı</label>
+                <select id="propRooms" class="form-control">
+                  <option value="1+0 (Stüdyo)">1+0 (Stüdyo)</option>
+                  <option value="1+1">1+1</option>
+                  <option value="2+1" selected>2+1</option>
+                  <option value="3+1">3+1</option>
+                  <option value="3+2">3+2</option>
+                  <option value="4+1">4+1</option>
+                  <option value="4+2">4+2</option>
+                  <option value="5+1">5+1</option>
+                  <option value="5+2 ve Üzeri">5+2 ve Üzeri</option>
+                  <option value="Tek Bölüm (Dükkan/Mağaza)">Tek Bölüm (Dükkan/Mağaza)</option>
+                  <option value="Açık Alan + Depo">Açık Alan + Depo</option>
+                  <option value="Çok Bölmeli Ofis">Çok Bölmeli Ofis</option>
+                  <option value="Müstakil / Komple Bina">Müstakil / Komple Bina</option>
+                  <option value="Arsa / Tarla">Arsa / Tarla</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Güncel Tahmini Mülk Değeri (₺)</label>
+                <input type="number" id="propCurrentValue" class="form-control" placeholder="Örn: 8500000" />
+              </div>
+              <div class="form-group">
+                <label>Aylık Site / Bina Aidatı (₺)</label>
+                <input type="number" id="propDues" class="form-control" placeholder="Örn: 1500" />
+              </div>
+            </div>
+
+            <div class="vault-attach-box" style="margin-bottom:0;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <div>
+                  <strong style="font-size:0.79rem; display:block;">🖼️ Mülk / Tapu / İmzalı Sözleşme Görseli veya PDF Ekle</strong>
+                  <span style="font-size:0.7rem; color:var(--text-muted);">Tarayıcı kotasını doldurmadan cihaz kasasında otomatik sıkıştırılarak saklanır.</span>
+                </div>
+                <label class="btn-outline-sm" style="cursor:pointer; margin:0;">
+                  <i class="ph-bold ph-upload-simple"></i> Görsel / PDF Seç
+                  <input type="file" id="propMediaVaultFileInput" accept="image/*,application/pdf" style="display:none;" onchange="handlePropertyMediaUpload(event)" />
+                </label>
+              </div>
+              <div id="propMediaVaultPreviewBox" style="margin-top:8px; display:none;"></div>
+            </div>
           </div>
-          <div id="propMediaVaultPreviewBox" style="margin-top:8px; display:none;"></div>
-        </div>
+        </details>
 
         <!-- Hidden secondary fields preserved for full compatibility -->
         <input type="hidden" id="propM2" value="" />
@@ -1278,19 +1276,8 @@
             <input type="text" id="tenName" class="form-control" required />
           </div>
           <div class="form-group">
-            <label>T.C. Kimlik No / Vergi No</label>
-            <input type="text" id="tenIdentity" class="form-control" />
-          </div>
-        </div>
-
-        <div class="form-row-2">
-          <div class="form-group">
             <label>Telefon Numarası (WhatsApp) *</label>
             <input type="tel" id="tenPhone" class="form-control" required />
-          </div>
-          <div class="form-group">
-            <label>E-Posta Adresi</label>
-            <input type="email" id="tenEmail" class="form-control" />
           </div>
         </div>
 
@@ -1309,37 +1296,50 @@
             <input type="number" id="tenDueDay" class="form-control" min="1" max="31" value="5" />
           </div>
           <div class="form-group">
-            <label>Depozito (₺)</label>
-            <input type="number" id="tenDepositAmount" class="form-control" min="0" />
-          </div>
-        </div>
-
-        <div class="form-row-2">
-          <div class="form-group">
             <label>Sözleşme Başlangıç</label>
             <input type="date" id="tenContractStart" class="form-control" />
           </div>
-          <div class="form-group">
-            <label>Sözleşme Bitiş / Zam Tarihi</label>
-            <input type="date" id="tenContractEnd" class="form-control" />
-          </div>
         </div>
 
-        <div class="form-row-2">
-          <div class="form-group">
-            <label>Kiracı IBAN</label>
-            <input type="text" id="tenIban" class="form-control" />
+        <details class="clean-details-accordion" style="margin-top:4px; margin-bottom:4px;">
+          <summary><i class="ph-bold ph-plus-circle"></i> İsteğe Bağlı Ek Bilgiler (T.C./VKN, Depozito, IBAN, Kefil & Not)</summary>
+          <div class="clean-details-body">
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>T.C. Kimlik No / Vergi No</label>
+                <input type="text" id="tenIdentity" class="form-control" />
+              </div>
+              <div class="form-group">
+                <label>E-Posta Adresi</label>
+                <input type="email" id="tenEmail" class="form-control" />
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Depozito (₺)</label>
+                <input type="number" id="tenDepositAmount" class="form-control" min="0" />
+              </div>
+              <div class="form-group">
+                <label>Sözleşme Bitiş / Zam Tarihi</label>
+                <input type="date" id="tenContractEnd" class="form-control" />
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Kiracı IBAN</label>
+                <input type="text" id="tenIban" class="form-control" />
+              </div>
+              <div class="form-group">
+                <label>Tebligat Adresi / Kefil</label>
+                <input type="text" id="tenNoticeAddress" class="form-control" />
+              </div>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label>Notlar</label>
+              <textarea id="tenNotes" class="form-control" rows="2"></textarea>
+            </div>
           </div>
-          <div class="form-group">
-            <label>Tebligat Adresi / Kefil</label>
-            <input type="text" id="tenNoticeAddress" class="form-control" />
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label>Notlar</label>
-          <textarea id="tenNotes" class="form-control" rows="2"></textarea>
-        </div>
+        </details>
 
         <div class="modal-footer">
           <button type="button" class="btn-secondary" onclick="closeModal('tenantModal')">İptal</button>
@@ -1367,74 +1367,80 @@
           <select id="payPropertyDropdown" class="form-control" onchange="onQuickCollectPropertyChange()"></select>
         </div>
 
-        <div class="form-row-3">
-          <div class="form-group">
-            <label>Dönem Kira Tahakkuku (₺) *</label>
-            <input type="number" id="payExpectedAmountInput" class="form-control" required min="0" step="1" oninput="onPayExpectedAmountChange()" title="Geçmiş yıllar için o dönemin kira bedelini buradan değiştirebilirsiniz" />
-          </div>
+        <div class="form-row-2">
           <div class="form-group">
             <label>Tahsil Edilen Tutar (₺) *</label>
             <input type="number" id="payAmountInput" class="form-control" required min="0" step="1" oninput="updatePaymentFxEquivalentPreview()" />
           </div>
           <div class="form-group">
-            <label>Ödeme / Tahsilat Tarihi *</label>
+            <label>Ödeme Tarihi *</label>
             <input type="date" id="payDateInput" class="form-control" required onchange="onPayDateInputChange()" />
           </div>
         </div>
 
-        <label class="checkbox-label" style="font-size:0.74rem; color:var(--text-secondary); margin-top:-2px; margin-bottom:4px; display:flex; align-items:center; gap:6px; cursor:pointer;">
-          <input type="checkbox" id="payApplyAccrualToYear" />
-          <span id="payApplyAccrualToYearLabel">Bu yıldaki diğer ödenmemiş ayların kira tahakkukunu da bu tutara eşitle</span>
-        </label>
-
         <div class="quick-amount-pills" id="quickAmountPills"></div>
+        <div id="payFxEquivalentPreview" style="font-size:0.74rem; font-weight:700; color:#008f65; background:rgba(0,168,120,0.08); border:1px solid rgba(0,168,120,0.22); border-radius:9px; padding:7px 10px; margin-bottom:4px;"></div>
 
-        <div class="form-section-title" style="margin-top:4px;">Ödeme / Tahakkuk Tarihindeki Altın & Döviz Kuru (Amortisman Hesabı İçin)</div>
-        <div class="form-row-3">
-          <div class="form-group">
-            <label>1 USD Kuru (₺)</label>
-            <input type="number" step="0.01" id="payFxUsdInput" class="form-control" value="50.90" oninput="onPayManualFxInput()" />
-          </div>
-          <div class="form-group">
-            <label>1 EUR Kuru (₺)</label>
-            <input type="number" step="0.01" id="payFxEurInput" class="form-control" value="55.15" oninput="onPayManualFxInput()" />
-          </div>
-          <div class="form-group">
-            <label>1 Gr Altın Fiyatı (₺)</label>
-            <input type="number" step="1" id="payFxXauInput" class="form-control" value="6020" oninput="onPayManualFxInput()" />
-          </div>
-        </div>
-        <div id="payFxEquivalentPreview" style="font-size:0.75rem; font-weight:700; color:#008f65; background:rgba(0,168,120,0.08); border:1px solid rgba(0,168,120,0.22); border-radius:9px; padding:7px 10px; margin-bottom:4px;"></div>
-
-        <div class="form-row-2">
-          <div class="form-group">
-            <label>Ödeme Yöntemi</label>
-            <select id="payMethodInput" class="form-control">
-              <option value="Banka Havale/EFT">🏦 Banka Havale / EFT</option>
-              <option value="FAST / Otomatik">⚡ FAST / Otomatik Ödeme</option>
-              <option value="Nakit">💵 Elden Nakit</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>Açıklama</label>
-            <input type="text" id="payNoteInput" class="form-control" placeholder="İsteğe bağlı dekont notu" />
-          </div>
-        </div>
-
-        <div class="vault-attach-box" style="margin-top:4px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-            <div>
-              <strong style="font-size:0.78rem; display:block;">📎 Banka Dekontu / Makbuz Görseli (İsteğe Bağlı)</strong>
-              <span style="font-size:0.69rem; color:var(--text-muted);">Dekont ekran görüntüsü veya PDF'i IndexedDB kasasında güvenle saklanır.</span>
+        <!-- Collapsible Extra Payment Options (Accrual override, Manual FX rates, Method, Note & Receipt Upload) -->
+        <details class="clean-details-accordion" id="payExtraDetailsAccordion" style="margin-bottom:4px;">
+          <summary><i class="ph-bold ph-sliders-horizontal"></i> Detaylar: Dönem Kirası, Kur Düzeltme, Dekont & Not (İsteğe Bağlı)</summary>
+          <div class="clean-details-body">
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Bu Ayın Kira Tahakkuku (₺)</label>
+                <input type="number" id="payExpectedAmountInput" class="form-control" required min="0" step="1" oninput="onPayExpectedAmountChange()" title="Geçmiş aylar için o dönemin kira bedelini buradan değiştirebilirsiniz" />
+              </div>
+              <div class="form-group">
+                <label>Ödeme Yöntemi</label>
+                <select id="payMethodInput" class="form-control">
+                  <option value="Banka Havale/EFT">🏦 Banka Havale / EFT</option>
+                  <option value="FAST / Otomatik">⚡ FAST / Otomatik Ödeme</option>
+                  <option value="Nakit">💵 Elden Nakit</option>
+                </select>
+              </div>
             </div>
-            <label class="btn-outline-sm" style="cursor:pointer; margin:0;">
-              <i class="ph-bold ph-paperclip"></i> Dekont Ekle
-              <input type="file" id="payReceiptVaultFileInput" accept="image/*,application/pdf" style="display:none;" onchange="handlePaymentReceiptUpload(event)" />
+
+            <label class="checkbox-label" style="font-size:0.73rem; color:var(--text-secondary); margin-bottom:6px; display:flex; align-items:center; gap:6px; cursor:pointer;">
+              <input type="checkbox" id="payApplyAccrualToYear" />
+              <span id="payApplyAccrualToYearLabel">Bu yıldaki diğer ödenmemiş ayların kira tahakkukunu da bu tutara eşitle</span>
             </label>
+
+            <div class="form-row-3">
+              <div class="form-group">
+                <label>1 USD Kuru (₺)</label>
+                <input type="number" step="0.01" id="payFxUsdInput" class="form-control" value="50.90" oninput="onPayManualFxInput()" />
+              </div>
+              <div class="form-group">
+                <label>1 EUR Kuru (₺)</label>
+                <input type="number" step="0.01" id="payFxEurInput" class="form-control" value="55.15" oninput="onPayManualFxInput()" />
+              </div>
+              <div class="form-group">
+                <label>1 Gr Altın (₺)</label>
+                <input type="number" step="1" id="payFxXauInput" class="form-control" value="6020" oninput="onPayManualFxInput()" />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>Açıklama / Not</label>
+              <input type="text" id="payNoteInput" class="form-control" placeholder="İsteğe bağlı ödeme notu" />
+            </div>
+
+            <div class="vault-attach-box" style="margin-bottom:0;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <div>
+                  <strong style="font-size:0.78rem; display:block;">📎 Banka Dekontu / Makbuz Görseli Ekle</strong>
+                  <span style="font-size:0.69rem; color:var(--text-muted);">Dekont görseli veya PDF'i cihaz kasasında saklanır.</span>
+                </div>
+                <label class="btn-outline-sm" style="cursor:pointer; margin:0;">
+                  <i class="ph-bold ph-paperclip"></i> Dekont Seç
+                  <input type="file" id="payReceiptVaultFileInput" accept="image/*,application/pdf" style="display:none;" onchange="handlePaymentReceiptUpload(event)" />
+                </label>
+              </div>
+              <input type="hidden" id="payReceiptMediaKey" value="" />
+              <div id="payReceiptVaultPreviewBox" style="margin-top:8px; display:none;"></div>
+            </div>
           </div>
-          <input type="hidden" id="payReceiptMediaKey" value="" />
-          <div id="payReceiptVaultPreviewBox" style="margin-top:8px; display:none;"></div>
-        </div>
+        </details>
 
         <div class="modal-footer">
           <button type="button" class="btn-danger-outline" id="btnCancelPayment" onclick="reverseMonthPayment()" style="display: none;">
@@ -1740,37 +1746,36 @@
           <div id="histRentYearsTableContainer" class="compact-list"></div>
         </div>
 
-        <div class="panel-card" style="margin-bottom:0; padding:12px 14px; background:rgba(2,132,199,0.05); border-color:rgba(2,132,199,0.22);">
-          <strong style="font-size:0.86rem; display:block; margin-bottom:4px;">2. Özel Ay Aralığı İçin Kira Tanımla (Ara Zam / Sözleşme Dönemi İçin)</strong>
-          <p style="font-size:0.73rem; color:var(--text-muted); margin-bottom:10px;">
-            Kira artışınız yılbaşında değil de yıl ortasında (örn. Mayıs 2023 – Nisan 2024 arası) olduysa başlangıç ve bitiş ayını seçerek tek tuşla uygulayın:
-          </p>
-          <div class="form-row-3">
-            <div class="form-group">
-              <label>Başlangıç Ayı</label>
-              <input type="month" id="histRangeStartMonth" class="form-control" value="2023-01" />
+        <details class="clean-details-accordion" style="margin-bottom:0;">
+          <summary><i class="ph-bold ph-calendar-plus"></i> Özel Ay Aralığı İçin Kira Tanımla veya Sil (Ara Zam Dönemi İçin)</summary>
+          <div class="clean-details-body">
+            <div class="form-row-3">
+              <div class="form-group">
+                <label>Başlangıç Ayı</label>
+                <input type="month" id="histRangeStartMonth" class="form-control" value="2024-01" />
+              </div>
+              <div class="form-group">
+                <label>Bitiş Ayı</label>
+                <input type="month" id="histRangeEndMonth" class="form-control" value="2024-12" />
+              </div>
+              <div class="form-group">
+                <label>O Dönem Aylık Kira (₺)</label>
+                <input type="number" id="histRangeRentAmount" class="form-control" min="1" step="100" placeholder="Örn: 12500" />
+              </div>
             </div>
-            <div class="form-group">
-              <label>Bitiş Ayı</label>
-              <input type="month" id="histRangeEndMonth" class="form-control" value="2023-12" />
-            </div>
-            <div class="form-group">
-              <label>O Dönem Aylık Kira (₺)</label>
-              <input type="number" id="histRangeRentAmount" class="form-control" min="1" step="100" placeholder="Örn: 12500" />
+            <div class="form-row-3" style="margin-top:8px;">
+              <button type="button" class="btn-primary-full" onclick="applyHistoricalCustomRange(true)">
+                <i class="ph-bold ph-check-circle"></i> Bu Aralığı "Ödendi" Kaydet
+              </button>
+              <button type="button" class="btn-outline-full" onclick="applyHistoricalCustomRange(false)">
+                <i class="ph-bold ph-note-pencil"></i> Sadece Tahakkuk Güncelle
+              </button>
+              <button type="button" class="btn-danger-outline" style="width:100%; justify-content:center;" onclick="clearHistoricalCustomRange()">
+                <i class="ph-bold ph-trash"></i> Bu Aralıktaki Kayıtları Sil
+              </button>
             </div>
           </div>
-          <div class="form-row-3" style="margin-top:8px;">
-            <button type="button" class="btn-primary-full" onclick="applyHistoricalCustomRange(true)">
-              <i class="ph-bold ph-check-circle"></i> Bu Aralığı "Ödendi" Kaydet
-            </button>
-            <button type="button" class="btn-outline-full" onclick="applyHistoricalCustomRange(false)">
-              <i class="ph-bold ph-note-pencil"></i> Sadece Tahakkuk Güncelle
-            </button>
-            <button type="button" class="btn-danger-outline" style="width:100%; justify-content:center;" onclick="clearHistoricalCustomRange()">
-              <i class="ph-bold ph-trash"></i> Bu Aralıktaki Kayıtları Sil
-            </button>
-          </div>
-        </div>
+        </details>
       </div>
     </div>
   </div>
