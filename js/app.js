@@ -8,7 +8,7 @@ const MEMBERS_REGISTRY_KEY = 'rentora_members_registry_v1';
 const ACTIVE_SESSION_KEY = 'rentora_active_member_session_v1';
 const SERVER_API_TOKEN_KEY = 'rentora_lan_api_token_v1';
 const REMEMBERED_BACKUP_PASS_KEY = 'rentora_device_backup_pass_v1';
-const CURRENT_APP_VERSION = '1.4.0';
+const CURRENT_APP_VERSION = '1.4.1';
 const AUTH_GATE_STORAGE_KEY = 'rentora_device_auth_token_v1';
 const AUTH_EXPECTED_SHA256 = 'e218ae2a89bd223788f205564aed0c31b711a49ec697f66ccd1e6799f38bb62c';
 const LEGACY_KEYS = ['rentora_enterprise_v1', 'avigen_kira_takip_v1'];
@@ -2454,6 +2454,12 @@ function openPropertyQuickActionSheet(propId, periodKey = getPeriodKey()) {
     `;
   }).join('') : '';
 
+  const defaultContractType = (prop.type === 'Dükkan' || prop.type === 'Ofis' || prop.type === 'İş Yeri')
+    ? 'isyeri_sozlesme'
+    : ((prop.type === 'Eşyalı Daire' || (Array.isArray(prop.furnishedItems) && prop.furnishedItems.length > 0))
+        ? 'esyali_konut_sozlesme'
+        : 'konut_sozlesme');
+
   document.getElementById('detailModalTitle').textContent = prop.name;
   document.getElementById('detailModalBody').innerHTML = `
     <div class="quick-hub-banner ${info.status}">
@@ -2567,11 +2573,11 @@ function openPropertyQuickActionSheet(propId, periodKey = getPeriodKey()) {
             </div>
           </button>
 
-          <button class="qhub-btn" onclick="closeModal('detailModal'); quickOpenLegalDoc('${prop.type === 'Dükkan' || prop.type === 'Ofis' ? 'isyeri_sozlesme' : 'konut_sozlesme'}', '${prop.id}')">
+          <button class="qhub-btn" onclick="closeModal('detailModal'); quickOpenLegalDoc('${defaultContractType}', '${prop.id}')">
             <i class="ph-bold ph-file-pdf"></i>
             <div>
-              <strong>Kira Sözleşmesi / Taahhütname PDF</strong>
-              <span>Hazır doldurulmuş resmi belge</span>
+              <strong>Kira Sözleşmesi (Boş / Eşyalı) PDF</strong>
+              <span>Hazır doldurulmuş düzenlenebilir sözleşme</span>
             </div>
           </button>
 
@@ -3284,7 +3290,7 @@ function renderDocumentsTab() {
   if (curP && state.properties.some(p => p.id === curP)) propSel.value = curP;
 
   syncDocBuilderTenants();
-  renderDocCustomFields();
+  renderDocCustomFields(false, true);
 
   // Render 14 Templates Catalog Grid
   const grid = document.getElementById('docTemplatesCatalogGrid');
@@ -3335,7 +3341,220 @@ function renderDocumentsTab() {
 
 let activeDocEditorType = '';
 let workingDocClauses = [];
+let activeFurniturePropId = '';
+let workingDocFurnitureItems = [];
 let currentPreviewArchiveDocId = '';
+
+const DOC_TYPES_WITH_FURNITURE = [
+  'esyali_konut_sozlesme',
+  'konut_sozlesme',
+  'isyeri_sozlesme',
+  'demirbas_tutanagi',
+  'cikis_teslim_tutanagi',
+  'ek_protokol'
+];
+
+function syncWorkingFurnitureToProperty() {
+  const propId = document.getElementById('docBuilderPropertySelect')?.value;
+  const prop = state.properties.find(p => p.id === propId);
+  if (prop) {
+    prop.furnishedItems = workingDocFurnitureItems.map(it => ({
+      presetId: it.presetId || '',
+      name: String(it.name || '').trim(),
+      brandModel: String(it.brandModel || '').trim(),
+      qty: Math.max(1, Number(it.qty || 1)),
+      condition: String(it.condition || 'Sağlam & Çalışır').trim()
+    }));
+    saveState();
+  }
+  const badge = document.getElementById('docFurnitureCountBadge');
+  if (badge) badge.textContent = workingDocFurnitureItems.length;
+}
+
+function renderDocFurnitureBuilder(forceReloadFromProp = false) {
+  const docId = document.getElementById('docBuilderTypeSelect')?.value || 'konut_sozlesme';
+  const propId = document.getElementById('docBuilderPropertySelect')?.value || '';
+  const acc = document.getElementById('docFurnitureBuilderAccordion');
+  const chipsBox = document.getElementById('docFurniturePresetChips');
+  const rowsBox = document.getElementById('docFurnitureSelectedRows');
+  const badge = document.getElementById('docFurnitureCountBadge');
+  if (!acc || !chipsBox || !rowsBox) return;
+
+  const isSupported = DOC_TYPES_WITH_FURNITURE.includes(docId);
+  if (!isSupported) {
+    acc.style.display = 'none';
+    return;
+  }
+  acc.style.display = 'block';
+
+  const prop = state.properties.find(p => p.id === propId);
+  if (forceReloadFromProp || activeFurniturePropId !== propId) {
+    activeFurniturePropId = propId;
+    workingDocFurnitureItems = Array.isArray(prop?.furnishedItems)
+      ? prop.furnishedItems.map(it => ({ ...it }))
+      : [];
+  }
+
+  if (docId === 'esyali_konut_sozlesme' || docId === 'demirbas_tutanagi') {
+    acc.open = true;
+  } else if (forceReloadFromProp) {
+    acc.open = workingDocFurnitureItems.length > 0;
+  }
+
+  if (badge) badge.textContent = workingDocFurnitureItems.length;
+
+  const presets = (typeof FURNISHED_ITEM_PRESETS !== 'undefined') ? FURNISHED_ITEM_PRESETS : [];
+  chipsBox.innerHTML = presets.map(pr => {
+    const isSel = workingDocFurnitureItems.some(
+      it => it.presetId === pr.id || String(it.name || '').toLocaleLowerCase('tr-TR') === pr.name.toLocaleLowerCase('tr-TR')
+    );
+    return `
+      <button type="button" class="furn-chip ${isSel ? 'selected' : ''}" onclick="togglePresetFurnitureItem('${pr.id}')">
+        <span class="furn-chip-check">${isSel ? '✓' : ''}</span>
+        <span>${pr.icon} ${escapeHtml(pr.name)}</span>
+      </button>
+    `;
+  }).join('');
+
+  if (workingDocFurnitureItems.length === 0) {
+    rowsBox.innerHTML = `
+      <div style="font-size:0.75rem; color:var(--text-muted); padding:10px 12px; border-radius:9px; background:rgba(148,163,184,0.08);">
+        👆 Yukarıdaki kutucuklardan evdeki eşyaları seçin (Örn: <strong>İndüksiyon Ocak, Klima, Termosifon, Koltuk Takımı, Buzdolabı, Çamaşır Makinesi</strong>) veya özel eşya ekleyin; seçtiğiniz her eşya için aşağıda <strong>Marka / Model / Adet</strong> satırı açılır.
+      </div>
+    `;
+    return;
+  }
+
+  const condOptions = [
+    'Sağlam & Çalışır',
+    'Yeni / Sıfır Ayarında',
+    'Temiz / Az Kullanılmış',
+    'Mevcut Haliyle (Kusursuz)',
+    'Bakımlı & Eksiksiz'
+  ];
+
+  rowsBox.innerHTML = workingDocFurnitureItems.map((it, idx) => {
+    const prMeta = presets.find(p => p.id === it.presetId);
+    const brandPlaceholder = prMeta?.placeholder || 'Marka / Model / Özellik yazın (Örn: Bosch / Arçelik / 3+2+1)';
+    const curCond = it.condition || 'Sağlam & Çalışır';
+    const allConds = condOptions.includes(curCond) ? condOptions : [curCond, ...condOptions];
+
+    return `
+      <div class="furn-item-row">
+        <span class="doc-clause-num" style="margin-top:0;">${idx + 1}</span>
+        <input type="text" class="form-control" value="${escapeHtml(it.name || '')}" placeholder="Eşya Adı" oninput="onDocFurnitureFieldInput(${idx}, 'name', this.value)" />
+        <input type="text" class="form-control furn-col-brand" value="${escapeHtml(it.brandModel || '')}" placeholder="${escapeHtml(brandPlaceholder)}" oninput="onDocFurnitureFieldInput(${idx}, 'brandModel', this.value)" />
+        <input type="number" min="1" max="99" class="form-control furn-col-qty" value="${Math.max(1, Number(it.qty || 1))}" title="Adet" oninput="onDocFurnitureFieldInput(${idx}, 'qty', this.value)" />
+        <select class="form-control furn-col-cond" onchange="onDocFurnitureFieldInput(${idx}, 'condition', this.value)">
+          ${allConds.map(c => `<option value="${escapeHtml(c)}" ${c === curCond ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+        </select>
+        <button type="button" class="doc-clause-ctrl-btn danger" onclick="removeDocFurnitureItem(${idx})" title="Eşyayı Listeden Kaldır">
+          <i class="ph-bold ph-trash"></i>
+        </button>
+      </div>
+    `;
+  }).join('');
+}
+
+function togglePresetFurnitureItem(presetId) {
+  const presets = (typeof FURNISHED_ITEM_PRESETS !== 'undefined') ? FURNISHED_ITEM_PRESETS : [];
+  const pr = presets.find(p => p.id === presetId);
+  if (!pr) return;
+
+  const existingIdx = workingDocFurnitureItems.findIndex(
+    it => it.presetId === pr.id || String(it.name || '').toLocaleLowerCase('tr-TR') === pr.name.toLocaleLowerCase('tr-TR')
+  );
+
+  if (existingIdx >= 0) {
+    workingDocFurnitureItems.splice(existingIdx, 1);
+  } else {
+    workingDocFurnitureItems.push({
+      presetId: pr.id,
+      name: pr.name,
+      brandModel: '',
+      qty: 1,
+      condition: 'Sağlam & Çalışır'
+    });
+  }
+  syncWorkingFurnitureToProperty();
+  renderDocFurnitureBuilder(false);
+}
+
+function onDocFurnitureFieldInput(idx, field, val) {
+  if (idx < 0 || idx >= workingDocFurnitureItems.length) return;
+  if (field === 'qty') {
+    workingDocFurnitureItems[idx].qty = Math.max(1, Number(val || 1));
+  } else {
+    workingDocFurnitureItems[idx][field] = val;
+  }
+  syncWorkingFurnitureToProperty();
+}
+
+function addCustomFurnitureItemToDoc() {
+  const nameInp = document.getElementById('customFurnitureNameInput');
+  const brandInp = document.getElementById('customFurnitureBrandInput');
+  const nameVal = (nameInp?.value || '').trim();
+  const brandVal = (brandInp?.value || '').trim();
+  if (!nameVal) {
+    showToast('Lütfen eklenecek eşyanın adını yazın (Örn: Su Arıtma Cihazı, Balkon Takımı)');
+    nameInp?.focus();
+    return;
+  }
+  workingDocFurnitureItems.push({
+    presetId: '',
+    name: nameVal,
+    brandModel: brandVal,
+    qty: 1,
+    condition: 'Sağlam & Çalışır'
+  });
+  if (nameInp) nameInp.value = '';
+  if (brandInp) brandInp.value = '';
+  syncWorkingFurnitureToProperty();
+  renderDocFurnitureBuilder(false);
+  showToast(`➕ "${nameVal}" eşya listesine eklendi`);
+}
+
+function removeDocFurnitureItem(idx) {
+  if (idx < 0 || idx >= workingDocFurnitureItems.length) return;
+  workingDocFurnitureItems.splice(idx, 1);
+  syncWorkingFurnitureToProperty();
+  renderDocFurnitureBuilder(false);
+}
+
+function selectCommonStarterFurnitureSet() {
+  const starterIds = ['induksiyon_ocak', 'klima', 'termosifon', 'koltuk_takimi', 'buzdolabi', 'camasir_makinesi'];
+  const presets = (typeof FURNISHED_ITEM_PRESETS !== 'undefined') ? FURNISHED_ITEM_PRESETS : [];
+  let added = 0;
+  starterIds.forEach(id => {
+    const pr = presets.find(p => p.id === id);
+    if (!pr) return;
+    const exists = workingDocFurnitureItems.some(
+      it => it.presetId === pr.id || String(it.name || '').toLocaleLowerCase('tr-TR') === pr.name.toLocaleLowerCase('tr-TR')
+    );
+    if (!exists) {
+      workingDocFurnitureItems.push({
+        presetId: pr.id,
+        name: pr.name,
+        brandModel: '',
+        qty: 1,
+        condition: 'Sağlam & Çalışır'
+      });
+      added++;
+    }
+  });
+  syncWorkingFurnitureToProperty();
+  renderDocFurnitureBuilder(false);
+  showToast(added > 0 ? `🛋️ ${added} temel eşya eklendi — marka ve modellerini yazabilirsiniz` : 'Temel eşyalar zaten listede seçili');
+}
+
+function clearAllDocFurnitureItems() {
+  if (workingDocFurnitureItems.length === 0) return;
+  if (!confirm('Seçili tüm eşya ve marka/model satırları temizlensin mi?')) return;
+  workingDocFurnitureItems = [];
+  syncWorkingFurnitureToProperty();
+  renderDocFurnitureBuilder(false);
+  showToast('🧹 Eşya listesi temizlendi');
+}
 
 const LANDLORD_CLAUSE_PRESETS = {
   boya: 'Boyalı ve Temiz Teslim Şartı: Kiralanan taşınmaz Kiracıya duvarları yeni boyanmış ve genel temizliği yapılmış şekilde teslim edilmiş olup, tahliye tarihinde aynı şekilde temiz ve boyalı olarak teslim edilecektir.',
@@ -3493,20 +3712,32 @@ function syncDocBuilderTenants() {
 
 function onDocBuilderPropertyChange() {
   syncDocBuilderTenants();
-  renderDocCustomFields(false);
+  const propId = document.getElementById('docBuilderPropertySelect')?.value;
+  const prop = state.properties.find(p => p.id === propId);
+  const typeSel = document.getElementById('docBuilderTypeSelect');
+  if (prop && typeSel && (typeSel.value === 'konut_sozlesme' || typeSel.value === 'esyali_konut_sozlesme')) {
+    const shouldBeFurnished = prop.type === 'Eşyalı Daire' || (Array.isArray(prop.furnishedItems) && prop.furnishedItems.length > 0);
+    const targetType = shouldBeFurnished ? 'esyali_konut_sozlesme' : typeSel.value;
+    if (targetType !== typeSel.value) {
+      typeSel.value = targetType;
+      renderDocCustomFields(true, true);
+      return;
+    }
+  }
+  renderDocCustomFields(false, true);
 }
 
 function onDocBuilderSelectionChange() {
-  renderDocCustomFields(true);
+  renderDocCustomFields(true, false);
 }
 
 function selectDocTemplateFromCatalog(docId) {
   const sel = document.getElementById('docBuilderTypeSelect');
   if (sel) {
     sel.value = docId;
-    renderDocCustomFields(true);
+    renderDocCustomFields(true, false);
     document.querySelector('.main-viewport')?.scrollTo({ top: 0, behavior: 'smooth' });
-    showToast('Belge şablonu seçildi — maddeleri düzenleyip oluşturabilirsiniz');
+    showToast('Belge şablonu seçildi — eşyaları ve maddeleri düzenleyip oluşturabilirsiniz');
   }
 }
 
@@ -3518,11 +3749,11 @@ function quickOpenLegalDoc(docId, propId) {
   if (typeSel) typeSel.value = docId;
   if (propSel && propId) propSel.value = propId;
   syncDocBuilderTenants();
-  renderDocCustomFields(true);
+  renderDocCustomFields(true, true);
   openLegalDocumentPreview();
 }
 
-function renderDocCustomFields(reloadClauses = true) {
+function renderDocCustomFields(reloadClauses = true, reloadFurnitureFromProp = false) {
   const docId = document.getElementById('docBuilderTypeSelect')?.value || 'konut_sozlesme';
   const propId = document.getElementById('docBuilderPropertySelect')?.value;
   const box = document.getElementById('docBuilderCustomFields');
@@ -3554,6 +3785,7 @@ function renderDocCustomFields(reloadClauses = true) {
     `;
   }).join('');
 
+  renderDocFurnitureBuilder(reloadFurnitureFromProp);
   renderDocClausesEditor(reloadClauses);
 }
 
@@ -3619,6 +3851,64 @@ function syncCurrentLiveSheetToArchive(showConfirmToast = false) {
 
 function saveLiveEditedLegalDocument() {
   syncCurrentLiveSheetToArchive(true);
+}
+
+function insertFurnitureRowIntoLivePreview() {
+  const sheet = document.querySelector('#legalPrintableContainer .legal-document-sheet');
+  if (!sheet) return;
+  let tbl = sheet.querySelector('table.ld-furniture-table');
+  if (!tbl) {
+    const secTitle = document.createElement('div');
+    secTitle.className = 'ld-section-title';
+    secTitle.textContent = 'TESLİM EDİLEN EŞYA VE DEMİRBAŞ ENVANTER LİSTESİ (MARKA / MODEL / DURUM)';
+    tbl = document.createElement('table');
+    tbl.className = 'ld-table ld-furniture-table';
+    tbl.innerHTML = `
+      <thead>
+        <tr>
+          <th width="7%">Sıra</th>
+          <th width="28%">Eşya / Cihaz / Mobilya Cinsi</th>
+          <th width="36%">Marka / Model / Seri veya Özellik</th>
+          <th width="10%">Adet</th>
+          <th width="19%">Teslim Durumu</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    `;
+    const clausesList = sheet.querySelector('ol.ld-clauses');
+    const anchorEl = clausesList ? (clausesList.previousElementSibling || clausesList) : sheet.querySelector('.ld-signatures');
+    if (anchorEl) {
+      sheet.insertBefore(secTitle, anchorEl);
+      sheet.insertBefore(tbl, anchorEl);
+    } else {
+      sheet.appendChild(secTitle);
+      sheet.appendChild(tbl);
+    }
+  }
+  const tbody = tbl.querySelector('tbody') || tbl;
+  const nextNo = tbody.querySelectorAll('tr').length + 1;
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td>${nextNo}</td>
+    <td><strong>Yeni Eşya Adı</strong></td>
+    <td>Marka / Model Yazın...</td>
+    <td>1 Adet</td>
+    <td>Sağlam & Çalışır</td>
+  `;
+  tbody.appendChild(tr);
+  tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  try {
+    const nameCell = tr.children[1];
+    if (nameCell) {
+      const range = document.createRange();
+      range.selectNodeContents(nameCell);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+  } catch (e) {}
+  syncCurrentLiveSheetToArchive(false);
+  showToast('🛋️ Yeni eşya satırı kağıda eklendi — doğrudan yazabilirsiniz');
 }
 
 function insertClauseIntoLivePreview() {
@@ -3751,6 +4041,9 @@ function openLegalDocumentPreview() {
 
   const includeGuarantor = Boolean(document.getElementById('docIncludeGuarantorChk')?.checked);
   const guarantorName = (document.getElementById('docGuarantorNameInput')?.value || '').trim();
+  const furnishedItemsForDoc = DOC_TYPES_WITH_FURNITURE.includes(docId)
+    ? workingDocFurnitureItems.filter(it => it && String(it.name || '').trim().length > 0)
+    : [];
 
   const ledgerSummary = buildPropertyLedgerSummary(prop);
   const html = buildLegalDocumentHtml(
@@ -3761,7 +4054,7 @@ function openLegalDocumentPreview() {
     customFields,
     ledgerSummary,
     workingDocClauses,
-    { includeGuarantor, guarantorName }
+    { includeGuarantor, guarantorName, furnishedItems: furnishedItemsForDoc }
   );
 
   document.getElementById('legalPreviewModalTitle').textContent = `${meta.code} — ${meta.title}`;
@@ -5712,6 +6005,7 @@ function savePropertyForm(e) {
     depositAmount: status === 'rented' ? depAmount : 0,
     yearlyRents: tenantChangedOnExisting ? {} : (existing?.yearlyRents || {}),
     periodRents: tenantChangedOnExisting ? {} : (existing?.periodRents || {}),
+    furnishedItems: Array.isArray(existing?.furnishedItems) ? existing.furnishedItems : [],
     maintenanceLogs: existing?.maintenanceLogs || []
   };
 

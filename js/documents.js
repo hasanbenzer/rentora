@@ -1,20 +1,47 @@
 /* ==========================================================================
-   RENTORA — BELGE VE SÖZLEŞME MERKEZİ (TBK & HMK UYUMLU 14 RESMİ BELGE MOTORU)
-   Tam Özelleştirilebilir Kira Maddeleri • Şablon Kaydetme • Canlı A4 Düzenleme
+   RENTORA — BELGE VE SÖZLEŞME MERKEZİ (TBK & HMK UYUMLU 15 RESMİ BELGE MOTORU)
+   Eşyalı Kiralık Sözleşmesi • Marka/Model Eşya Envanteri • Canlı A4 Düzenleme
    ========================================================================== */
+
+const FURNISHED_ITEM_PRESETS = [
+  { id: 'induksiyon_ocak', name: 'İndüksiyon Ocak', icon: '🍳', placeholder: 'Örn: Bosch PIE631FB1E 4 Gözlü Dokunmatik' },
+  { id: 'klima', name: 'Klima', icon: '❄️', placeholder: 'Örn: Mitsubishi / Arçelik 12.000 BTU Inverter (+ Kumanda)' },
+  { id: 'termosifon', name: 'Termosifon / Şofben', icon: '🚿', placeholder: 'Örn: Baymak / DemirDöküm 65 Lt Dijital' },
+  { id: 'koltuk_takimi', name: 'Koltuk Takımı', icon: '🛋️', placeholder: 'Örn: İstikbal / Bellona 3+3+1 Kumaş Leke Tutmaz' },
+  { id: 'buzdolabi', name: 'Buzdolabı', icon: '🧊', placeholder: 'Örn: Arçelik / Bosch No-Frost Çift Kapılı Inox' },
+  { id: 'camasir_makinesi', name: 'Çamaşır Makinesi', icon: '🧺', placeholder: 'Örn: Bosch / Beko 9 Kg 1200 Devir' },
+  { id: 'bulasik_makinesi', name: 'Bulaşık Makinesi', icon: '🍽️', placeholder: 'Örn: Siemens / Vestel 4 Programlı Inox' },
+  { id: 'ankastre_firin', name: 'Ankastre Fırın', icon: '♨️', placeholder: 'Örn: Franke / Silverline Dijital Ankastre' },
+  { id: 'davlumbaz', name: 'Davlumbaz / Aspiratör', icon: '💨', placeholder: 'Örn: Kumtel / Bosch Cam Davlumbaz' },
+  { id: 'ankastre_ocak', name: 'Ankastre Ocak (Gazlı/Cam)', icon: '🔥', placeholder: 'Örn: Arçelik 4 Gözlü Doğalgazlı Cam Ocak' },
+  { id: 'kombi', name: 'Kombi', icon: '🌡️', placeholder: 'Örn: Vaillant / Buderus Yoğuşmalı Kombi' },
+  { id: 'kurutma_makinesi', name: 'Kurutma Makinesi', icon: '🌀', placeholder: 'Örn: Bosch / Grundig Isı Pompalı 8 Kg' },
+  { id: 'mikrodalga', name: 'Mikrodalga Fırın', icon: '⏲️', placeholder: 'Örn: Samsung / Beko 20 Lt Mikrodalga' },
+  { id: 'televizyon', name: 'Televizyon (Smart TV)', icon: '📺', placeholder: 'Örn: LG / Samsung 55" 4K Smart TV (+ Kumanda)' },
+  { id: 'tv_unitesi', name: 'TV Ünitesi & Orta Sehpa', icon: '🪵', placeholder: 'Örn: Ceviz Ahşap TV Ünitesi + 1 Orta Sehpa' },
+  { id: 'yemek_masasi', name: 'Yemek Masası & Sandalye', icon: '🪑', placeholder: 'Örn: Açılır Masa + 6 Adet Kumaş Sandalye' },
+  { id: 'cift_yatak', name: 'Çift Kişilik Yatak & Baza', icon: '🛏️', placeholder: 'Örn: Yataş 160x200 Ortopedik Yatak + Sandıklı Baza' },
+  { id: 'tek_yatak', name: 'Tek Kişilik Yatak & Baza', icon: '🛌', placeholder: 'Örn: 90x190 Yatak + Başlıklı Baza' },
+  { id: 'gardirop', name: 'Gardırop / Elbise Dolabı', icon: '🚪', placeholder: 'Örn: Sürgülü Aynalı 4 Kapaklı Gardırop' },
+  { id: 'komodin_sifonyer', name: 'Komodin & Şifonyer', icon: '🗄️', placeholder: 'Örn: 2 Adet Komodin + Aynalı Şifonyer' },
+  { id: 'calisma_masasi', name: 'Çalışma Masası & Koltuğu', icon: '💻', placeholder: 'Örn: IKEA Çalışma Masası + Döner Ofis Koltuğu' },
+  { id: 'hali_perde', name: 'Halı & Perde / Stor', icon: '🪟', placeholder: 'Örn: Tüm Odalar Tül + Güneşlik / Zebra Stor + 2 Halı' },
+  { id: 'supurge_utu', name: 'Elektrikli Süpürge & Ütü', icon: '🧹', placeholder: 'Örn: Philips Toz Torbasız Süpürge + Ütü Masası' },
+  { id: 'portmanto_avize', name: 'Portmanto & Aydınlatmalar', icon: '💡', placeholder: 'Örn: Antre Vestiyer + Tüm Odalar LED Avize' }
+];
 
 const RENTORA_DOC_CATALOG = [
   {
     id: 'konut_sozlesme',
     code: 'DOC-01',
-    title: 'Konut Kira Sözleşmesi',
+    title: 'Konut Kira Sözleşmesi (Boş / Standart)',
     category: 'Sözleşme',
     badge: 'TBK m.299-356',
     icon: 'ph-house-line',
     desc: 'Konut nitelikli taşınmazlar için tüm maddeleri değiştirilebilir, yeni madde eklenebilir kira kontratı.',
     fields: [
       { key: 'usePurpose', label: 'Kullanım Amacı', default: 'Yalnızca Konut (Mesken) Olarak Kullanım' },
-      { key: 'fixturesList', label: 'Teslim Edilen Demirbaşlar Özeti', default: 'Kombi, Ankastre Ocak-Fırın-Davlumbaz, Duşakabin, Çelik Kapı ve İç Oda Kapıları sağlam ve çalışır vaziyette.' }
+      { key: 'fixturesList', label: 'Teslim Edilen Sabit Demirbaşlar Özeti', default: 'Kombi, Ankastre Ocak-Fırın-Davlumbaz, Duşakabin, Çelik Kapı ve İç Oda Kapıları sağlam ve çalışır vaziyette.' }
     ],
     defaultClauses: [
       'Özenle Kullanma ve Komşuluk Hukuku (TBK m.316): Kiracı, kiralananı sözleşmeye uygun olarak özenle kullanmak ve taşınmazın bulunduğu bina/site sakinlerine karşı yönetim planı ile komşuluk hukuku kurallarına uymakla yükümlüdür.',
@@ -24,6 +51,30 @@ const RENTORA_DOC_CATALOG = [
       'Tadilat ve Değişiklikler (TBK m.321): Kiracı, Kiraya Verenin yazılı onayı olmadan taşınmazda esaslı tadilat veya yıkım/değişiklik yapamaz.',
       'Temerrüt ve Ödeme Süresi (TBK m.315 & m.346): Kira bedelinin süresinde ödenmemesi halinde TBK m.315 uyarınca Kiracıya yazılı olarak en az 30 gün süre verilerek ödeme ihtar edilir.',
       'Demirbaşlar, Boya ve Tahliye Halinde İade (TBK m.334): Taşınmaz temiz, sağlam ve çalışır durumda teslim edilmiş olup, tahliye anında olağan kullanımdan doğan yıpranmalar dışında teslim alındığı haliyle ve fatura/aidat borçları kapatılmış olarak iade edilir.',
+      'Yetkili Mahkeme ve İcra Dairesi (6100 s. HMK): İşbu sözleşmeden doğacak uyuşmazlıklarda taşınmazın bulunduğu yer Mahkemeleri ve İcra Müdürlükleri yetkilidir.'
+    ]
+  },
+  {
+    id: 'esyali_konut_sozlesme',
+    code: 'DOC-01E',
+    title: 'Eşyalı Konut Kira Sözleşmesi (Marka/Model Envanterli)',
+    category: 'Sözleşme',
+    badge: 'TBK m.301 & m.334 Eşyalı',
+    icon: 'ph-armchair',
+    desc: 'İndüksiyon ocak, klima, termosifon, buzdolabı, çamaşır makinesi, koltuk takımı vb. eşyaların marka/modelleriyle yer aldığı eşyalı kira kontratı.',
+    fields: [
+      { key: 'usePurpose', label: 'Kullanım Amacı', default: 'Eşyalı Konut (Mesken) Olarak Kullanım — Envanter Listesindeki Eşyalarla Birlikte' },
+      { key: 'fixturesList', label: 'Sabit Tesisat ve Genel Teslim Notu', default: 'Taşınmaz temiz/boyalı; elektrik, su, aydınlatma tesisatı ve aşağıdaki envanter tablosunda marka/modeli yazılı tüm eşyalar çalışır ve sağlam vaziyette teslim edilmiştir.' }
+    ],
+    defaultClauses: [
+      'Eşyalı Teslim ve Envanter Mutabakatı (TBK m.301 & m.334): Kiralanan taşınmaz, işbu sözleşmenin "III. Teslim Edilen Eşya ve Demirbaş Envanter Listesi" tablosunda cinsi, markası, modeli, adedi ve fiziksel durumu tek tek belirtilen beyaz eşya, elektronik cihaz ve mobilyalarla birlikte tam, sağlam ve çalışır vaziyette Kiracıya teslim edilmiştir.',
+      'Eşyaların Özenle Kullanımı, Bakımı ve Arıza Sorumluluğu (TBK m.316): Klima, kombi, termosifon, indüksiyon ocak ve beyaz eşyaların periyodik kullanıcı bakımları ile hatalı/hor kullanım, voltaj dalgalanmasına karşı korumasız kullanım, düşürme, kırılma, yanık, yırtılma veya sıvı temasından doğan arıza ve hasarların yetkili servis onarım veya ikame bedelleri Kiracıya aittir.',
+      'Eşyaların Taşınmazdan Çıkarılmaması: Kiracı, envanter listesinde kayıtlı hiçbir eşyayı, cihazı veya mobilyayı Kiraya Verenin yazılı izni olmaksızın taşınmaz dışına çıkaramaz, başkasıyla değiştiremez veya üçüncü kişilere kullandıramaz.',
+      'Kira Artış Oranı (TBK m.344): Yenilenen kira dönemlerinde aylık kira bedeli, bir önceki kira yılında TÜİK tarafından açıklanan on iki aylık ortalama TÜFE değişim oranında artırılır.',
+      'Alt Kira, Günlük Kiralama ve Devir Yasağı (TBK m.322): Kiracı, kiralananı kısmen veya tamamen alt kiraya veremez, günlük/kısa süreli konaklama amacıyla üçüncü kişilere kullandıramaz ve sözleşmeyi devredemez.',
+      'Abonelikler, Faturalar ve Aidat (TBK m.314): Elektrik, su, doğalgaz, internet abonelikleri ve kullanım faturaları ile apartman/site olağan işletme aidatı Kiracı tarafından ödenir.',
+      'Temerrüt ve Ödeme Süresi (TBK m.315): Kira bedelinin vadesinde ödenmemesi halinde TBK m.315 uyarınca Kiracıya yazılı olarak en az 30 gün süre verilerek ödeme ihtar edilir.',
+      'Tahliyede Eşya Kontrolü ve Depozito Mahsubu (TBK m.334 & m.342): Tahliye tarihinde tüm eşyalar işbu sözleşmedeki marka/model envanter listesine göre çalışır vaziyette kontrol edilerek teslim alınır. Olağan yıpranma dışındaki eksik, kırık veya çalışmayan eşyaların güncel yetkili servis onarım/yenileme bedeli güvence bedelinden (depozito) mahsup edilir; depozitoyu aşan zarar Kiracıdan tahsil edilir.',
       'Yetkili Mahkeme ve İcra Dairesi (6100 s. HMK): İşbu sözleşmeden doğacak uyuşmazlıklarda taşınmazın bulunduğu yer Mahkemeleri ve İcra Müdürlükleri yetkilidir.'
     ]
   },
@@ -106,18 +157,18 @@ const RENTORA_DOC_CATALOG = [
   {
     id: 'demirbas_tutanagi',
     code: 'DOC-06',
-    title: 'Demirbaş ve Taşınmaz Durum Teslim Tutanağı',
+    title: 'Eşya, Demirbaş ve Taşınmaz Durum Teslim Tutanağı',
     category: 'Tutanak',
     badge: 'TBK m.301 & m.334',
     icon: 'ph-couch',
-    desc: 'Kombi, klima, ankastre, boya ve tesisatın fiziksel durumunu belgeleyen özelleştirilebilir liste.',
+    desc: 'Eşya seçici ile marka/model girilebilen; kombi, klima, ocak, beyaz eşya, mobilya ve boya durumunu belgeleyen tutanak.',
     fields: [
       { key: 'paintAndFloor', label: 'Boya, Parke ve Doğrama Durumu', default: 'Duvarlar temiz ve boyalı, zemin kaplamaları sağlam, kapı ve pencereler hasarsız.' },
-      { key: 'appliancesDetail', label: 'Teslim Edilen Cihaz ve Demirbaşlar', default: '1. Kombi (Çalışır durumda) | 2. Ankastre Ocak-Fırın-Davlumbaz | 3. Banyo Dolabı ve Duşakabin' }
+      { key: 'appliancesDetail', label: 'Genel Tesisat ve Ek Notlar', default: 'Elektrik, su, doğalgaz tesisatları ve bataryalar tam, sızıntısız ve çalışır durumdadır.' }
     ],
     defaultClauses: [
-      'Taşınmaz içerisinde yer alan demirbaşlar, boya, zemin, batarya ve tesisatlar taraflarca kontrol edilerek sağlam ve çalışır vaziyette Kiracıya teslim edilmiştir.',
-      'Kiracı, demirbaşların periyodik bakımını (kombi/klima yıllık bakımı vb.) yaptırmakla ve tahliye sırasında olağan yıpranma dışında teslim aldığı durumda iade etmekle yükümlüdür.'
+      'Taşınmaz içerisinde yer alan ve yukarıdaki envanter tablosunda marka, model, adet ve durumları yazılı tüm eşya ve demirbaşlar taraflarca birlikte kontrol edilerek sağlam ve çalışır vaziyette Kiracıya teslim edilmiştir.',
+      'Kiracı, cihaz ve eşyaların periyodik bakımını yaptırmakla ve tahliye sırasında olağan yıpranma dışında teslim aldığı durumda, eksiksiz olarak iade etmekle yükümlüdür.'
     ]
   },
   {
@@ -209,17 +260,17 @@ const RENTORA_DOC_CATALOG = [
   {
     id: 'cikis_teslim_tutanagi',
     code: 'DOC-12',
-    title: 'Kiracı Çıkış, Tahliye ve Anahtar İade Tutanağı',
+    title: 'Kiracı Çıkış, Eşya Kontrol ve Anahtar İade Tutanağı',
     category: 'Tutanak',
     badge: 'İbra & Tahliye',
     icon: 'ph-door-open',
-    desc: 'Kiracı ayrılırken anahtar teslimini, sayaç/fatura kapamasını ve depozito mahsubunu belgeleyen tutanak.',
+    desc: 'Kiracı ayrılırken anahtar ve eşya teslimini, sayaç/fatura kapamasını ve depozito mahsubunu belgeleyen tutanak.',
     fields: [
       { key: 'exitDate', label: 'Fiili Tahliye ve Anahtar İade Tarihi', default: '' },
-      { key: 'damageDeduction', label: 'Hasar / Fatura Kontrolü ve Depozito Mahsubu', default: 'Taşınmaz kontrol edilmiş, anahtarlar teslim alınmış ve depozito mahsubu/iadesi yapılmıştır.' }
+      { key: 'damageDeduction', label: 'Eşya / Hasar / Fatura Kontrolü ve Depozito Mahsubu', default: 'Taşınmaz ve teslim edilen eşyalar kontrol edilmiş, anahtarlar teslim alınmış ve depozito mahsubu/iadesi yapılmıştır.' }
     ],
     defaultClauses: [
-      'Kiracı, yukarıda belirtilen tarihte taşınmazı boşaltarak tüm anahtar ve kumandaları Kiraya Verene fiilen teslim etmiş; kira sözleşmesi tarafların karşılıklı mutabakatı ile sona ermiştir.',
+      'Kiracı, yukarıda belirtilen tarihte taşınmazı boşaltarak tüm anahtar, kumanda ve sözleşmeyle teslim edilen eşyaları Kiraya Verene fiilen teslim etmiş; kira sözleşmesi tarafların karşılıklı mutabakatı ile sona ermiştir.',
       'Teslim tarihine kadar olan elektrik, su, doğalgaz faturaları ile bina aidat borçları Kiracıya ait olup, yukarıda belirtilen mahsup dışında tarafların birbirinden başkaca hak ve alacağı kalmamıştır.'
     ]
   },
@@ -230,7 +281,7 @@ const RENTORA_DOC_CATALOG = [
     category: 'Sözleşme',
     badge: 'TBK m.343 Değişiklik',
     icon: 'ph-files',
-    desc: 'Mevcut kira sözleşmesine özel şart, tadilat mahsubu, ödeme günü veya kefil ekleme protokolü.',
+    desc: 'Mevcut kira sözleşmesine özel şart, yeni eşya teslimi, tadilat mahsubu veya kefil ekleme protokolü.',
     fields: [
       { key: 'protocolSubject', label: 'Ek Protokol Konusu', default: 'Mevcut kira sözleşmesine tarafların karşılıklı mutabakatı ile yeni özel şartlar eklenmesi.' }
     ],
@@ -311,7 +362,17 @@ function buildLegalDocumentHtml(docType, prop, tenant, owner, customFields, ledg
     ? customClauses.filter(c => String(c || '').trim().length > 0)
     : (docMeta.defaultClauses || []);
 
-  const docTitleText = (extraOptions && extraOptions.customTitle) ? extraOptions.customTitle : docMeta.title.toUpperCase();
+  const furnishedItems = Array.isArray(extraOptions?.furnishedItems)
+    ? extraOptions.furnishedItems.filter(it => it && String(it.name || '').trim().length > 0)
+    : [];
+
+  const isLeaseContract = docType === 'konut_sozlesme' || docType === 'esyali_konut_sozlesme' || docType === 'isyeri_sozlesme';
+  const supportsInventoryTable = isLeaseContract || docType === 'demirbas_tutanagi' || docType === 'cikis_teslim_tutanagi' || docType === 'ek_protokol';
+  const showFurnitureSection = supportsInventoryTable && (docType === 'esyali_konut_sozlesme' || furnishedItems.length > 0);
+
+  const docTitleText = (extraOptions && extraOptions.customTitle)
+    ? extraOptions.customTitle
+    : (docType === 'esyali_konut_sozlesme' ? 'EŞYALI KONUT KİRA SÖZLEŞMESİ VE DEMİRBAŞ TESLİM TUTANAĞI' : docMeta.title.toUpperCase());
 
   const headerHtml = `
     <div class="legal-doc-header">
@@ -349,9 +410,49 @@ function buildLegalDocumentHtml(docType, prop, tenant, owner, customFields, ledg
     </table>
   `;
 
+  const totalPieceCount = furnishedItems.reduce((sum, it) => sum + Math.max(1, Number(it.qty || 1)), 0);
+  const furnishedTableHtml = showFurnitureSection
+    ? `
+      <div class="ld-section-title">III. TESLİM EDİLEN EŞYA VE DEMİRBAŞ ENVANTER LİSTESİ (${furnishedItems.length} Kalem / ${totalPieceCount} Adet)</div>
+      <table class="ld-table ld-furniture-table">
+        <thead>
+          <tr>
+            <th width="7%">Sıra</th>
+            <th width="28%">Eşya / Cihaz / Mobilya Cinsi</th>
+            <th width="36%">Marka / Model / Seri veya Özellik</th>
+            <th width="10%">Adet</th>
+            <th width="19%">Teslim Durumu</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${furnishedItems.length > 0
+            ? furnishedItems.map((it, idx) => `
+                <tr>
+                  <td>${idx + 1}</td>
+                  <td><strong>${esc(it.name)}</strong></td>
+                  <td>${esc(it.brandModel || 'Belirtilmedi')}</td>
+                  <td>${esc(Math.max(1, Number(it.qty || 1)))} Adet</td>
+                  <td>${esc(it.condition || 'Sağlam & Çalışır')}</td>
+                </tr>
+              `).join('')
+            : `
+                <tr>
+                  <td>1</td>
+                  <td><strong>....................................</strong></td>
+                  <td>Marka / Model: ....................................</td>
+                  <td>1 Adet</td>
+                  <td>Sağlam & Çalışır</td>
+                </tr>
+              `}
+        </tbody>
+      </table>
+    `
+    : '';
+
+  const clausesRoman = showFurnitureSection ? 'IV' : 'III';
   const clausesBlockHtml = activeClauses.length > 0
     ? `
-      <div class="ld-section-title">${docType === 'konut_sozlesme' || docType === 'isyeri_sozlesme' ? 'III. GENEL VE ÖZEL SÖZLEŞME MADDELERİ' : 'III. HÜKÜMLER, BEYANLAR VE ÖZEL MADDELER'}</div>
+      <div class="ld-section-title">${isLeaseContract ? `${clausesRoman}. GENEL VE ÖZEL SÖZLEŞME MADDELERİ` : `${clausesRoman}. HÜKÜMLER, BEYANLAR VE ÖZEL MADDELER`}</div>
       <ol class="ld-clauses">
         ${activeClauses.map(cl => `<li>${formatClauseWithBoldLead(cl)}</li>`).join('')}
       </ol>
@@ -360,15 +461,28 @@ function buildLegalDocumentHtml(docType, prop, tenant, owner, customFields, ledg
 
   let bodyContent = '';
 
-  if (docType === 'konut_sozlesme' || docType === 'isyeri_sozlesme') {
+  if (isLeaseContract) {
     const isCommercial = docType === 'isyeri_sozlesme';
-    const fixturesVal = (customFields && customFields.fixturesList) ? customFields.fixturesList : (prop?.fixtures || 'Kombi, Ankastre Set, Kapı ve Tesisatlar sağlam ve çalışır vaziyette.');
+    const isFurnished = docType === 'esyali_konut_sozlesme';
+    const fixturesVal = (customFields && customFields.fixturesList)
+      ? customFields.fixturesList
+      : (prop?.fixtures || 'Kombi, Ankastre Set, Kapı ve Tesisatlar sağlam ve çalışır vaziyette.');
+    const rentalNatureLabel = isCommercial
+      ? 'Çatılı Ticari İşyeri'
+      : (isFurnished || furnishedItems.length > 0
+          ? `Eşyalı Konut (Envanterdeki ${furnishedItems.length} Kalem / ${totalPieceCount} Adet Eşya Dahil)`
+          : 'Konut (Mesken)');
+
     bodyContent = `
       ${partiesTableHtml}
       <div class="ld-section-title">II. TEMEL KİRA VE SÖZLEŞME ŞARTLARI</div>
       <table class="ld-table">
         <tr>
-          <th width="28%">Sözleşme Başlangıç / Bitiş</th>
+          <th width="28%">Sözleşme Niteliği</th>
+          <td><strong>${esc(rentalNatureLabel)}</strong></td>
+        </tr>
+        <tr>
+          <th>Sözleşme Başlangıç / Bitiş</th>
           <td>Başlangıç: <strong>${esc(contractStart || '..../..../202..')}</strong> — Bitiş: <strong>${esc(contractEnd || '..../..../202..')}</strong> (1 Yıl)</td>
         </tr>
         <tr>
@@ -385,13 +499,14 @@ function buildLegalDocumentHtml(docType, prop, tenant, owner, customFields, ledg
         </tr>
         <tr>
           <th>Kullanım Amacı</th>
-          <td>${esc((customFields && (customFields.usePurpose || customFields.commercialActivity)) || (isCommercial ? 'Ticari İşyeri' : 'Konut (Mesken)'))}</td>
+          <td>${esc((customFields && (customFields.usePurpose || customFields.commercialActivity)) || rentalNatureLabel)}</td>
         </tr>
         <tr>
-          <th>Teslim Edilen Demirbaşlar</th>
+          <th>Sabit Demirbaş & Teslim Notu</th>
           <td>${esc(fixturesVal)}</td>
         </tr>
       </table>
+      ${furnishedTableHtml}
       ${clausesBlockHtml}
     `;
   } else if (docType === 'tahliye_taahhutnamesi') {
@@ -498,6 +613,7 @@ function buildLegalDocumentHtml(docType, prop, tenant, owner, customFields, ledg
         </tr>
         ${customRows}
       </table>
+      ${furnishedTableHtml}
       ${clausesBlockHtml}
     `;
   }
