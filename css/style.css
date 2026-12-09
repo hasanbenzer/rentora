@@ -4396,12 +4396,13 @@ html, body {
   cursor: pointer;
 }
 
-/* v1.3.8 — Clean Progressive Disclosure (<details>) & Simplified Quick Action Grid */
+/* v1.3.9 — Clean Progressive Disclosure (<details>) & Simplified Quick Action Grid */
 .clean-details-accordion {
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
   border-radius: 12px;
-  overflow: hidden;
+  flex-shrink: 0;
+  width: 100%;
   transition: border-color 0.15s ease;
 }
 
@@ -4412,7 +4413,8 @@ html, body {
 .clean-details-accordion > summary {
   list-style: none;
   cursor: pointer;
-  padding: 10px 13px;
+  padding: 11px 13px;
+  min-height: 40px;
   font-size: 0.79rem;
   font-weight: 700;
   color: var(--text-secondary);
@@ -4421,6 +4423,7 @@ html, body {
   justify-content: space-between;
   gap: 8px;
   user-select: none;
+  border-radius: 11px;
   background: rgba(148, 163, 184, 0.06);
 }
 
@@ -4439,6 +4442,7 @@ html, body {
 .clean-details-accordion[open] > summary {
   color: var(--primary);
   border-bottom: 1px solid var(--border-color);
+  border-radius: 11px 11px 0 0;
   background: rgba(2, 132, 199, 0.05);
 }
 
