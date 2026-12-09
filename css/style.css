@@ -4590,6 +4590,127 @@ html, body {
   }
 }
 
+/* ==================== v1.4.1 FURNISHED LEASE & BRAND/MODEL ITEM SELECTOR ==================== */
+.furn-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.furn-chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.14s ease;
+  user-select: none;
+}
+
+.furn-chip:hover {
+  border-color: #00a878;
+}
+
+.furn-chip.selected {
+  background: rgba(0, 168, 120, 0.11);
+  border-color: #00a878;
+  color: #007a57;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0, 168, 120, 0.14);
+}
+
+:root[data-theme="dark"] .furn-chip.selected {
+  background: rgba(0, 168, 120, 0.22);
+  color: #5eead4;
+  border-color: #10b981;
+}
+
+.furn-chip-check {
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+  border: 1.5px solid var(--border-color);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.68rem;
+  flex-shrink: 0;
+  background: var(--bg-elevated);
+}
+
+.furn-chip.selected .furn-chip-check {
+  background: #00a878;
+  border-color: #00a878;
+  color: #fff;
+}
+
+.furn-custom-add-bar {
+  display: grid;
+  grid-template-columns: 1.1fr 1.2fr auto;
+  gap: 7px;
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(148, 163, 184, 0.07);
+  border: 1px dashed var(--border-color);
+}
+
+.furn-custom-add-bar .form-control {
+  height: 35px;
+  font-size: 0.76rem;
+}
+
+.furn-selected-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.furn-item-row {
+  display: grid;
+  grid-template-columns: 26px 1.1fr 1.6fr 74px 145px 32px;
+  gap: 7px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1px solid rgba(0, 168, 120, 0.26);
+}
+
+.furn-item-row .form-control {
+  height: 33px;
+  font-size: 0.75rem;
+  padding: 4px 8px !important;
+}
+
+@media (max-width: 760px) {
+  .furn-custom-add-bar {
+    grid-template-columns: 1fr;
+  }
+  .furn-item-row {
+    grid-template-columns: 26px 1fr 32px;
+  }
+  .furn-item-row .furn-col-brand {
+    grid-column: 1 / -1;
+  }
+  .furn-item-row .furn-col-qty {
+    grid-column: 1 / 2;
+    min-width: 72px;
+  }
+  .furn-item-row .furn-col-cond {
+    grid-column: 2 / -1;
+  }
+}
+
 
 
 
