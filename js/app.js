@@ -8,7 +8,7 @@ const MEMBERS_REGISTRY_KEY = 'rentora_members_registry_v1';
 const ACTIVE_SESSION_KEY = 'rentora_active_member_session_v1';
 const SERVER_API_TOKEN_KEY = 'rentora_lan_api_token_v1';
 const REMEMBERED_BACKUP_PASS_KEY = 'rentora_device_backup_pass_v1';
-const CURRENT_APP_VERSION = '1.3.8';
+const CURRENT_APP_VERSION = '1.3.9';
 const AUTH_GATE_STORAGE_KEY = 'rentora_device_auth_token_v1';
 const AUTH_EXPECTED_SHA256 = 'e218ae2a89bd223788f205564aed0c31b711a49ec697f66ccd1e6799f38bb62c';
 const LEGACY_KEYS = ['rentora_enterprise_v1', 'avigen_kira_takip_v1'];
@@ -645,7 +645,28 @@ async function verifyLicenseAuthCode(e) {
   }
 }
 
+function isLocalLanServerHost() {
+  try {
+    const proto = window.location.protocol || '';
+    if (!proto.startsWith('http')) return false;
+    const h = (window.location.hostname || '').toLowerCase();
+    if (!h) return false;
+    if (
+      h.endsWith('github.io') ||
+      h.endsWith('.netlify.app') ||
+      h.endsWith('.vercel.app') ||
+      h.endsWith('.pages.dev')
+    ) {
+      return false;
+    }
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 async function syncServerApiTokenIfLoopback() {
+  if (!isLocalLanServerHost()) return;
   if (localStorage.getItem(SERVER_API_TOKEN_KEY)) return;
   try {
     const infoRes = await fetch('/api/info', { cache: 'no-store' });
@@ -686,7 +707,7 @@ async function loadState() {
     state = migrateAndNormalizeState({ properties: [], tenants: [], payments: {}, paymentAuditLog: [], expenses: [], increaseHistory: [], savedDocuments: [] });
   }
 
-  if (activeKey === STORAGE_KEY) {
+  if (activeKey === STORAGE_KEY && isLocalLanServerHost()) {
     try {
       await syncServerApiTokenIfLoopback();
       const res = await fetch('/api/data', {
@@ -1261,7 +1282,7 @@ function saveState(markUserModified = true, allowEmptyOverwrite = false) {
   state.updatedAt = Date.now();
   const activeKey = getActiveUserStorageKey();
   localStorage.setItem(activeKey, JSON.stringify(state));
-  if (activeKey === STORAGE_KEY) {
+  if (activeKey === STORAGE_KEY && isLocalLanServerHost()) {
     const payload = allowEmptyOverwrite ? { ...state, allowEmptyOverwrite: true } : state;
     fetch('/api/data', {
       method: 'POST',
@@ -7503,6 +7524,10 @@ async function shareEncryptedBackupFileNative() {
 }
 
 async function syncWithLocalLanServerNow() {
+  if (!isLocalLanServerHost()) {
+    showToast('ℹ️ Şu an bulut (GitHub Pages) sürümündesiniz. Cihazlar arası aktarım için Dosya Paylaş (AirDrop/Drive) veya WhatsApp yedeğini kullanın.');
+    return;
+  }
   try {
     await syncServerApiTokenIfLoopback();
     const res = await fetch('/api/data', {
@@ -7787,17 +7812,19 @@ function runSelfTestSuite() {
 
 async function openQrModal() {
   let targetUrl = window.location.href;
-  try {
-    const res = await fetch('/api/info', {
-      cache: 'no-store',
-      headers: getServerApiAuthHeaders()
-    });
-    if (res.ok) {
-      const info = await res.json();
-      if (info.apiToken) localStorage.setItem(SERVER_API_TOKEN_KEY, info.apiToken);
-      if (info.lanUrl) targetUrl = info.lanUrl;
-    }
-  } catch (e) {}
+  if (isLocalLanServerHost()) {
+    try {
+      const res = await fetch('/api/info', {
+        cache: 'no-store',
+        headers: getServerApiAuthHeaders()
+      });
+      if (res.ok) {
+        const info = await res.json();
+        if (info.apiToken) localStorage.setItem(SERVER_API_TOKEN_KEY, info.apiToken);
+        if (info.lanUrl) targetUrl = info.lanUrl;
+      }
+    } catch (e) {}
+  }
   document.getElementById('lanUrlText').textContent = targetUrl;
   const qrImg = document.getElementById('qrCodeImg');
   if (qrImg) qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(targetUrl)}`;
