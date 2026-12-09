@@ -1,6 +1,6 @@
 /* ==========================================================================
    RENTORA — BELGE VE SÖZLEŞME MERKEZİ (TBK & HMK UYUMLU 14 RESMİ BELGE MOTORU)
-   6098 Sayılı Türk Borçlar Kanunu & 6100 Sayılı HMK Uyarınca Profesyonel Şablonlar
+   Tam Özelleştirilebilir Kira Maddeleri • Şablon Kaydetme • Canlı A4 Düzenleme
    ========================================================================== */
 
 const RENTORA_DOC_CATALOG = [
@@ -11,11 +11,20 @@ const RENTORA_DOC_CATALOG = [
     category: 'Sözleşme',
     badge: 'TBK m.299-356',
     icon: 'ph-house-line',
-    desc: 'Konut nitelikli taşınmazlar için genel ve özel şartları içeren tam kapsamlı kira kontratı.',
+    desc: 'Konut nitelikli taşınmazlar için tüm maddeleri değiştirilebilir, yeni madde eklenebilir kira kontratı.',
     fields: [
       { key: 'usePurpose', label: 'Kullanım Amacı', default: 'Yalnızca Konut (Mesken) Olarak Kullanım' },
-      { key: 'increaseClause', label: 'Yıllık Artış Hükmü', default: 'TÜİK tarafından açıklanan on iki aylık ortalama TÜFE değişim oranını aşmamak kaydıyla artış yapılır (TBK m.344).' },
-      { key: 'fixturesList', label: 'Teslim Edilen Demirbaşlar', default: 'Kombi, Ankastre Ocak-Fırın-Davlumbaz, Duşakabin, Çelik Kapı ve İç Oda Kapıları sağlam ve çalışır vaziyette.' }
+      { key: 'fixturesList', label: 'Teslim Edilen Demirbaşlar Özeti', default: 'Kombi, Ankastre Ocak-Fırın-Davlumbaz, Duşakabin, Çelik Kapı ve İç Oda Kapıları sağlam ve çalışır vaziyette.' }
+    ],
+    defaultClauses: [
+      'Özenle Kullanma ve Komşuluk Hukuku (TBK m.316): Kiracı, kiralananı sözleşmeye uygun olarak özenle kullanmak ve taşınmazın bulunduğu bina/site sakinlerine karşı yönetim planı ile komşuluk hukuku kurallarına uymakla yükümlüdür.',
+      'Kira Artış Oranı (TBK m.344): Yenilenen kira dönemlerinde aylık kira bedeli, bir önceki kira yılında TÜİK tarafından açıklanan on iki aylık ortalama TÜFE değişim oranında artırılır.',
+      'Alt Kira ve Devir Yasağı (TBK m.322-323): Kiracı, Kiraya Verenin yazılı izni olmaksızın kiralananı üçüncü kişiye kısmen veya tamamen kiralayamaz, alt kiraya veremez ya da kira sözleşmesini devredemez.',
+      'Abonelikler, Faturalar ve Aidat (TBK m.314): Elektrik, su, doğalgaz ve internet abonelikleri sözleşme başlangıcında Kiracı adına açtırılır; kullanıma ilişkin tüm faturalar ile olağan apartman/site işletme aidatı Kiracı tarafından ödenir.',
+      'Tadilat ve Değişiklikler (TBK m.321): Kiracı, Kiraya Verenin yazılı onayı olmadan taşınmazda esaslı tadilat veya yıkım/değişiklik yapamaz.',
+      'Temerrüt ve Ödeme Süresi (TBK m.315 & m.346): Kira bedelinin süresinde ödenmemesi halinde TBK m.315 uyarınca Kiracıya yazılı olarak en az 30 gün süre verilerek ödeme ihtar edilir.',
+      'Demirbaşlar, Boya ve Tahliye Halinde İade (TBK m.334): Taşınmaz temiz, sağlam ve çalışır durumda teslim edilmiş olup, tahliye anında olağan kullanımdan doğan yıpranmalar dışında teslim alındığı haliyle ve fatura/aidat borçları kapatılmış olarak iade edilir.',
+      'Yetkili Mahkeme ve İcra Dairesi (6100 s. HMK): İşbu sözleşmeden doğacak uyuşmazlıklarda taşınmazın bulunduğu yer Mahkemeleri ve İcra Müdürlükleri yetkilidir.'
     ]
   },
   {
@@ -25,11 +34,20 @@ const RENTORA_DOC_CATALOG = [
     category: 'Sözleşme',
     badge: 'TBK & GVK m.94 Stopaj',
     icon: 'ph-storefront',
-    desc: 'Ticari işletme, ofis, dükkan ve mağazalar için stopaj, devir ve ciro/artış hükümlü sözleşme.',
+    desc: 'Ticari işletme, ofis, dükkan ve mağazalar için tüm maddeleri özelleştirilebilir işyeri kira sözleşmesi.',
     fields: [
-      { key: 'commercialActivity', label: 'Faaliyet Konusu', default: 'Ticari İşletme / Ofis Faaliyeti' },
-      { key: 'withholdingTax', label: 'Stopaj ve Vergi Hükmü', default: 'Gelir Vergisi Kanunu m.94 uyarınca kira stopajı (%20) ve çevre temizlik vergisi Kiracı tarafından ilgili vergi dairesine yatırılır.' },
-      { key: 'increaseClause', label: 'Yıllık Kira Artış Hükmü', default: 'TBK m.344 uyarınca bir önceki kira yılında TÜİK 12 aylık ortalama TÜFE oranında artırılır.' }
+      { key: 'commercialActivity', label: 'Ticari Faaliyet Konusu', default: 'Ticari İşletme / Ofis / Mağaza Faaliyeti' },
+      { key: 'fixturesList', label: 'Teslim Edilen Demirbaşlar ve Altyapı', default: 'Kepenk/Vitrin Doğrama, Klima/Havalandırma Tesisatı, Elektrik Panosu ve Islak Hacimler sağlam vaziyette.' }
+    ],
+    defaultClauses: [
+      'Kullanım ve Faaliyet Konusu: Kiralanan taşınmaz yalnızca belirtilen ticari faaliyet konusu çerçevesinde kullanılacak olup, ruhsat ve yasal izin sorumlulukları Kiracıya aittir.',
+      'Net Kira ve Stopaj Yükümlülüğü (GVK m.94): Sözleşmede belirtilen kira bedeli NET olup; Gelir Vergisi Kanunu m.94 uyarınca kira stopajı (%20), çevre temizlik vergisi ve faaliyet kaynaklı harçlar Kiracı tarafından ilgili vergi dairesine/belediyeye yatırılır ve tahakkuk/ödeme makbuzları talep halinde Kiraya Verene ibraz edilir.',
+      'Yıllık Kira Artış Hükmü (TBK m.344): Yenilenen kira dönemlerinde aylık net kira bedeli, TÜİK on iki aylık ortalama TÜFE değişim oranında artırılır.',
+      'Devir, Alt Kira ve Ortaklık Yasağı (TBK m.323): Kiracı, Kiraya Verenin yazılı rızası olmaksızın kira ilişkisini üçüncü kişilere devredemez, taşınmazı alt kiraya veremez veya tabela/kullanım hakkını başkasına tahsis edemez.',
+      'Yan Giderler, Aidat ve Güvenlik: Elektrik, su, doğalgaz, iletişim abonelikleri ile işhanı/plaza/site ortak gider ve güvenlik aidatları Kiracıya aittir.',
+      'İşyeri Dekorasyon ve Tadilatları (TBK m.321): Kiraya Verenin yazılı onayıyla yapılacak dekorasyon ve vitrin düzenlemeleri binanın ana statiğine zarar veremez; tahliye halinde aksi kararlaştırılmadıkça taşınmaz eski haliyle teslim edilir.',
+      'Temerrüt (TBK m.315): Kira veya yan gider borçlarının vadesinde ödenmemesi halinde TBK m.315 uyarınca yasal ihtar ve tahliye hükümleri uygulanır.',
+      'Yetkili Mahkeme ve İcra Dairesi: Uyuşmazlıklarda taşınmazın bulunduğu yer Mahkemeleri ve İcra Müdürlükleri yetkilidir.'
     ]
   },
   {
@@ -39,12 +57,16 @@ const RENTORA_DOC_CATALOG = [
     category: 'Tahliye & Hukuk',
     badge: 'TBK m.352/1 (Ayrı Belge)',
     icon: 'ph-stamp',
-    desc: 'Kiralananın tesliminden sonra düzenlenen, belirli tarihte kayıtsız şartsız tahliye beyanı.',
+    desc: 'Kiralananın tesliminden sonra düzenlenen, metni ve tarihleri düzenlenebilir tahliye taahhüdü.',
     fields: [
       { key: 'deliveryConfirmDate', label: 'Kiralananın Fiili Teslim Tarihi', default: '' },
       { key: 'commitmentSignDate', label: 'Taahhütname Düzenleme (İmza) Tarihi', default: '' },
-      { key: 'evacuationDate', label: 'Taahhüt Edilen Tahliye Tarihi', default: '' },
-      { key: 'spouseNotice', label: 'Aile Konutu Notu (TBK m.349)', default: 'Aile konutu niteliğindeki taşınmazlarda eşin açık rızası / ortak imzası geçerlilik ve itirazların önlenmesi açısından tavsiye edilir.' }
+      { key: 'evacuationDate', label: 'Taahhüt Edilen Kesin Tahliye Tarihi', default: '' },
+      { key: 'spouseNotice', label: 'Aile Konutu / Eş Rızası Notu (TBK m.349)', default: 'Aile konutu niteliğindeki taşınmazlarda eşin açık rızası / ortak imzası alınmıştır.' }
+    ],
+    defaultClauses: [
+      'Halen kiracısı olarak kullanmakta olduğum ve yukarıda teslim tarihi belirtilen taşınmazı, hiçbir ihtar, ihbar veya mahkeme hükmüne gerek kalmaksızın belirtilen Kesin Tahliye Tarihinde boş, sağlam, temiz ve eksiksiz olarak Kiraya Verene tahliye edip anahtarlarını teslim edeceğimi serbest irademle kabul ve taahhüt ederim.',
+      'Belirtilen tarihte taşınmazı tahliye etmediğim takdirde, 2004 sayılı İcra ve İflas Kanunu m.272 ve 6098 sayılı Türk Borçlar Kanunu m.352/1 hükümleri uyarınca yapılacak doğrudan icra takibi, tahliye, yargılama ve vekâlet masraflarından sorumlu olacağımı kayıtsız ve şartsız beyan ederim.'
     ]
   },
   {
@@ -54,11 +76,14 @@ const RENTORA_DOC_CATALOG = [
     category: 'Tutanak',
     badge: 'TBK m.342 Emanet',
     icon: 'ph-vault',
-    desc: 'Üç aylık kira bedelini aşmayan güvence bedelinin (depozito) teslim ve iade şartları tutanağı.',
+    desc: 'Güvence bedelinin (depozito) teslim ve iade maddeleri özelleştirilebilir tutanak.',
     fields: [
       { key: 'depositAmountText', label: 'Alınan Güvence Bedeli (Depozito)', default: '' },
-      { key: 'depositHoldType', label: 'Muhafaza Şekli', default: 'TBK m.342 uyarınca vadeli tasarruf hesabı / emanet güvence bakiyesi olarak izlenmektedir.' },
-      { key: 'returnCondition', label: 'İade Şartı', default: 'Tahliye anında taşınmazda olağan kullanım dışı hasar ve ödenmemiş kira/aidat/fatura borcu bulunmaması halinde iade edilir.' }
+      { key: 'depositHoldType', label: 'Muhafaza / Ödeme Şekli', default: 'TBK m.342 kapsamında güvence bedeli olarak teslim alınmıştır.' }
+    ],
+    defaultClauses: [
+      'Yukarıda tutarı ve cinsi belirtilen güvence bedeli (depozito), TBK m.342 uyarınca kira sözleşmesinden doğabilecek kira, aidat, fatura borçları ile olağan kullanım dışı hasarların teminatı olarak teslim alınmıştır.',
+      'Tahliye anında taşınmazın sağlam olarak anahtarlarıyla teslim edilmesi, abonelik/aidat/kira borcu bulunmadığının teyit edilmesi üzerine güvence bedeli Kiracıya iade edilir; varsa belgeli hasar ve ödenmemiş borçlar mahsup edilir.'
     ]
   },
   {
@@ -68,10 +93,14 @@ const RENTORA_DOC_CATALOG = [
     category: 'Tutanak',
     badge: 'Fiili Teslim Kanıtı',
     icon: 'ph-key',
-    desc: 'Bina, daire, posta kutusu anahtarları ile elektrik/su/doğalgaz sayaç endekslerinin teslim tutanağı.',
+    desc: 'Anahtar adetleri, kumandalar ve elektrik/su/doğalgaz sayaç endeksleri teslim tutanağı.',
     fields: [
-      { key: 'keyCount', label: 'Teslim Edilen Anahtar Adedi ve Detayı', default: '2 Adet Çelik Kapı Anahtarı, 2 Adet Bina Giriş Kumandası/Anahtarı, 1 Adet Posta Kutusu Anahtarı' },
-      { key: 'meterIndexes', label: 'Teslim Anı Sayaç Endeksleri', default: 'Elektrik Endeksi: ....... kWh | Su Endeksi: ....... m³ | Doğalgaz Endeksi: ....... m³' }
+      { key: 'keyCount', label: 'Teslim Edilen Anahtar / Kumanda Detayı', default: '2 Adet Çelik Kapı Anahtarı, 2 Adet Bina Giriş Anahtarı/Kumandası, 1 Adet Posta Kutusu Anahtarı' },
+      { key: 'meterIndexes', label: 'Teslim Anı Sayaç Endeksleri', default: 'Elektrik: ....... kWh | Su: ....... m³ | Doğalgaz: ....... m³' }
+    ],
+    defaultClauses: [
+      'Yukarıda adedi belirtilen anahtarlar ve giriş kartları/kumandaları Kiracıya eksiksiz ve çalışır durumda fiilen teslim edilmiştir.',
+      'Teslim tarihindeki sayaç endeksleri taraflarca birlikte tespit edilmiş olup, bu endekslerden sonraki tüm tüketim ve abonelik işlemleri Kiracıya aittir.'
     ]
   },
   {
@@ -81,10 +110,14 @@ const RENTORA_DOC_CATALOG = [
     category: 'Tutanak',
     badge: 'TBK m.301 & m.334',
     icon: 'ph-couch',
-    desc: 'Taşınmazdaki kombi, klima, ankastre, boya ve tesisatın fiziksel durumunu belgeleyen liste.',
+    desc: 'Kombi, klima, ankastre, boya ve tesisatın fiziksel durumunu belgeleyen özelleştirilebilir liste.',
     fields: [
-      { key: 'paintAndFloor', label: 'Boya, Parke ve Doğrama Durumu', default: 'Duvarlar yeni boyalı, laminat parkeler çiziksiz, PVC doğrama ve camlar sağlam.' },
-      { key: 'appliancesDetail', label: 'Cihaz ve Demirbaş Listesi', default: '1. Yoğuşmalı Kombi (Çalışır durumda)\n2. Ankastre Set (Ocak, Fırın, Davlumbaz)\n3. Banyo Dolabı ve Duşakabin' }
+      { key: 'paintAndFloor', label: 'Boya, Parke ve Doğrama Durumu', default: 'Duvarlar temiz ve boyalı, zemin kaplamaları sağlam, kapı ve pencereler hasarsız.' },
+      { key: 'appliancesDetail', label: 'Teslim Edilen Cihaz ve Demirbaşlar', default: '1. Kombi (Çalışır durumda) | 2. Ankastre Ocak-Fırın-Davlumbaz | 3. Banyo Dolabı ve Duşakabin' }
+    ],
+    defaultClauses: [
+      'Taşınmaz içerisinde yer alan demirbaşlar, boya, zemin, batarya ve tesisatlar taraflarca kontrol edilerek sağlam ve çalışır vaziyette Kiracıya teslim edilmiştir.',
+      'Kiracı, demirbaşların periyodik bakımını (kombi/klima yıllık bakımı vb.) yaptırmakla ve tahliye sırasında olağan yıpranma dışında teslim aldığı durumda iade etmekle yükümlüdür.'
     ]
   },
   {
@@ -94,12 +127,16 @@ const RENTORA_DOC_CATALOG = [
     category: 'Finansal Belge',
     badge: 'Tahsilat Dekontu',
     icon: 'ph-receipt',
-    desc: 'Belirli bir kira dönemine ait yapılan tam veya kısmi ödemeyi ve kalan bakiyeyi belgeleyen makbuz.',
+    desc: 'Yapılan tam veya kısmi kira ödemesini ve kalan bakiyeyi belgeleyen resmi tahsilat makbuzu.',
     fields: [
       { key: 'receiptPeriod', label: 'İlgili Kira Dönemi', default: '' },
       { key: 'paidAmountText', label: 'Tahsil Edilen Tutar', default: '' },
       { key: 'paymentMethodText', label: 'Ödeme Yöntemi', default: 'Banka Havale / EFT' },
       { key: 'remainingDebtText', label: 'Kalan Dönem Bakiyesi', default: '0 ₺ (Borcu Yoktur)' }
+    ],
+    defaultClauses: [
+      'Yukarıda belirtilen kira dönemine mahsuben gösterilen tutar Kiracıdan tahsil edilmiştir.',
+      'İşbu makbuz yalnızca belirtilen dönem ve tahsil edilen tutar için geçerli olup, önceki dönemlere ait olası bakiye alacak hakları saklıdır.'
     ]
   },
   {
@@ -109,9 +146,12 @@ const RENTORA_DOC_CATALOG = [
     category: 'Finansal Belge',
     badge: 'Cari Hesap Özeti',
     icon: 'ph-table',
-    desc: 'Kiracının tüm dönemlere ait tahakkuk, tahsilat, gecikme ve kalan bakiye tablosunu içeren resmi ekstre.',
+    desc: 'Kiracının tahakkuk, tahsilat ve kalan bakiye tablosunu içeren özelleştirilebilir resmi ekstre.',
     fields: [
-      { key: 'statementNote', label: 'Ekstre Açıklaması', default: 'İşbu cari hesap dökümü sistem kayıtlarındaki tahakkuk ve tahsilat hareketlerine göre otomatik üretilmiştir.' }
+      { key: 'statementNote', label: 'Ekstre Özel Notu', default: 'İşbu cari hesap dökümü kira sözleşmesi kapsamındaki dönem tahakkuk ve tahsilat kayıtlarına göre düzenlenmiştir.' }
+    ],
+    defaultClauses: [
+      'Tabloda yer alan bakiye kira borcunun Kiraya Verenin yukarıda kayıtlı IBAN hesabına açıklama kısmına ilgili kira dönemi yazılarak ödenmesi rica olunur.'
     ]
   },
   {
@@ -121,11 +161,15 @@ const RENTORA_DOC_CATALOG = [
     category: 'Bildirim & İhtar',
     badge: 'TBK m.344 Artış',
     icon: 'ph-trend-up',
-    desc: 'Yeni kira döneminde uygulanacak TÜFE artış oranını ve yeni aylık kira bedelini bildiren resmi yazı.',
+    desc: 'Yeni kira döneminde uygulanacak artış oranını ve yeni kira bedelini bildiren düzenlenebilir yazı.',
     fields: [
-      { key: 'appliedRate', label: 'Uygulanan Artış Oranı (%)', default: '45.00' },
+      { key: 'appliedRate', label: 'Uygulanan Artış Oranı (%)', default: '31.23' },
       { key: 'newRentValue', label: 'Yeni Aylık Kira Bedeli (₺)', default: '' },
       { key: 'effectiveDate', label: 'Yeni Kiranın Geçerlilik Tarihi', default: '' }
+    ],
+    defaultClauses: [
+      'Taraflar arasındaki kira sözleşmesi ve 6098 sayılı TBK m.344 hükmü uyarınca, yeni kira döneminden itibaren geçerli olacak aylık kira bedeli yukarıda belirtilen TÜFE artış oranı uygulanarak güncellenmiştir.',
+      'Belirtilen geçerlilik tarihinden itibaren kira ödemelerinin yeni aylık kira bedeli üzerinden Kiraya Verenin IBAN hesabına yatırılmasını bilgilerinize sunarız.'
     ]
   },
   {
@@ -135,10 +179,13 @@ const RENTORA_DOC_CATALOG = [
     category: 'Bildirim & İhtar',
     badge: 'Nezaket Bildirimi',
     icon: 'ph-bell-ringing',
-    desc: 'Ödeme günü yaklaşan veya kısa süre geciken kira borcu için banka/IBAN bilgili yazılı hatırlatma.',
+    desc: 'Ödeme günü gelen veya geciken kira borcu için banka/IBAN bilgili yazılı hatırlatma.',
     fields: [
-      { key: 'dueAmountText', label: 'Ödenmesi Gereken Tutar', default: '' },
-      { key: 'graceDays', label: 'Hatırlatma Notu', default: 'Ödemenizi yukarıda belirtilen IBAN hesabına açıklama kısmına kira dönemini yazarak gerçekleştirmenizi rica ederiz.' }
+      { key: 'dueAmountText', label: 'Ödenmesi Gereken Kira Tutarı', default: '' }
+    ],
+    defaultClauses: [
+      'Kira sözleşmemiz uyarınca vadesi gelen yukarıdaki kira bedelinin henüz hesaplarımıza yansımadığı görülmüştür.',
+      'Ödemenizi yukarıda belirtilen IBAN hesabına açıklama kısmına kira dönemini yazarak gerçekleştirmenizi, ödeme yapıldıysa dekont bilgisini paylaşmanızı rica ederiz.'
     ]
   },
   {
@@ -148,11 +195,15 @@ const RENTORA_DOC_CATALOG = [
     category: 'Bildirim & İhtar',
     badge: 'TBK m.315 (30 Gün Süre)',
     icon: 'ph-warning-octagon',
-    desc: 'Ödenmeyen kira borçları için TBK m.315 uyarınca en az 30 günlük yasal ödeme süresi tanıyan ihtarname taslağı.',
+    desc: 'Ödenmeyen kiralar için TBK m.315 uyarınca 30 günlük yasal süre tanıyan düzenlenebilir ihtarname.',
     fields: [
       { key: 'unpaidPeriodsDetail', label: 'Ödenmeyen Kira Dönemleri ve Tutarları', default: '' },
       { key: 'totalDefaultAmount', label: 'Toplam Muaccel Kira Borcu', default: '' },
-      { key: 'legalDeadlineDays', label: 'Verilen Yasal Ödeme Süresi', default: '30 (Otuz) Gün (TBK m.315/2 uyarınca konut ve çatılı işyeri kiralarında en az otuz gün)' }
+      { key: 'legalDeadlineDays', label: 'Verilen Yasal Ödeme Süresi', default: '30 (Otuz) Gün (TBK m.315/2)' }
+    ],
+    defaultClauses: [
+      'Taraflar arasında akdedilen kira sözleşmesi uyarınca kiracısı bulunduğunuz taşınmaza ait yukarıda dökümü yazılı kira bedelleri vadesinde ödenmemiş olup muaccel hale gelmiştir.',
+      'İşbu ihtarnamenin tarafınıza tebliğinden itibaren 30 (otuz) gün içerisinde toplam muaccel kira borcunu Kiraya Verenin IBAN hesabına ödemeniz; aksi takdirde 6098 sayılı TBK m.315 ve 2004 sayılı İİK hükümleri uyarınca sözleşmenin feshi ile tahliye talepli icra takibi ve dava yoluna başvurulacağı, tüm yargılama giderleri ve vekâlet ücretinin tarafınıza yükletileceği ihtaren bildirilir.'
     ]
   },
   {
@@ -162,10 +213,14 @@ const RENTORA_DOC_CATALOG = [
     category: 'Tutanak',
     badge: 'İbra & Tahliye',
     icon: 'ph-door-open',
-    desc: 'Kiracının taşınmazı boşaltırken anahtarları teslim ettiğini, hasar ve depozito mahsubunu gösteren tutanak.',
+    desc: 'Kiracı ayrılırken anahtar teslimini, sayaç/fatura kapamasını ve depozito mahsubunu belgeleyen tutanak.',
     fields: [
       { key: 'exitDate', label: 'Fiili Tahliye ve Anahtar İade Tarihi', default: '' },
-      { key: 'damageDeduction', label: 'Hasar / Fatura Kesintisi ve Depozito İadesi', default: 'Taşınmaz kontrol edilmiş, aboneliklerin kapatıldığı teyit edilmiş ve depozito mahsubu/iadesi gerçekleştirilmiştir.' }
+      { key: 'damageDeduction', label: 'Hasar / Fatura Kontrolü ve Depozito Mahsubu', default: 'Taşınmaz kontrol edilmiş, anahtarlar teslim alınmış ve depozito mahsubu/iadesi yapılmıştır.' }
+    ],
+    defaultClauses: [
+      'Kiracı, yukarıda belirtilen tarihte taşınmazı boşaltarak tüm anahtar ve kumandaları Kiraya Verene fiilen teslim etmiş; kira sözleşmesi tarafların karşılıklı mutabakatı ile sona ermiştir.',
+      'Teslim tarihine kadar olan elektrik, su, doğalgaz faturaları ile bina aidat borçları Kiracıya ait olup, yukarıda belirtilen mahsup dışında tarafların birbirinden başkaca hak ve alacağı kalmamıştır.'
     ]
   },
   {
@@ -175,10 +230,14 @@ const RENTORA_DOC_CATALOG = [
     category: 'Sözleşme',
     badge: 'TBK m.343 Değişiklik',
     icon: 'ph-files',
-    desc: 'Mevcut kira sözleşmesine eklenen tadilat, ödeme günü değişikliği veya kefil/ortak ekleme protokolü.',
+    desc: 'Mevcut kira sözleşmesine özel şart, tadilat mahsubu, ödeme günü veya kefil ekleme protokolü.',
     fields: [
-      { key: 'protocolSubject', label: 'Ek Protokol Konusu', default: 'Mevcut kira sözleşmesinin ödeme günü / tadilat mahsubu hükümlerinin tarafların karşılıklı mutabakatı ile güncellenmesi.' },
-      { key: 'protocolTerms', label: 'Mutabık Kalınan Yeni Maddeler', default: '1. Taraflar mevcut sözleşmenin diğer tüm hükümlerinin aynen geçerli olduğunu kabul eder.\n2. İşbu ek protokol imza tarihinde yürürlüğe girer.' }
+      { key: 'protocolSubject', label: 'Ek Protokol Konusu', default: 'Mevcut kira sözleşmesine tarafların karşılıklı mutabakatı ile yeni özel şartlar eklenmesi.' }
+    ],
+    defaultClauses: [
+      'Taraflar arasında yürürlükte bulunan kira sözleşmesinin ödeme/kullanım şartları yukarıda belirtilen protokol konusu doğrultusunda karşılıklı rıza ile güncellenmiştir.',
+      'Ana kira sözleşmesinin işbu ek protokol ile değiştirilmeyen diğer tüm maddeleri aynen yürürlüktedir.',
+      'İşbu ek protokol iki nüsha olarak düzenlenmiş ve imza tarihinde yürürlüğe girmiştir.'
     ]
   },
   {
@@ -188,17 +247,38 @@ const RENTORA_DOC_CATALOG = [
     category: 'Sözleşme',
     badge: 'Yeni Kira Dönemi',
     icon: 'ph-arrows-clockwise',
-    desc: 'Yeni kira yılında tarafların anlaştığı yeni kira bedelini ve 1 yıllık uzatma şartlarını kayıt altına alan protokol.',
+    desc: 'Yeni kira dönemi kira bedelini ve uzatma şartlarını kayıt altına alan özelleştirilebilir protokol.',
     fields: [
       { key: 'newPeriodRange', label: 'Yenilenen Kira Dönemi', default: '' },
       { key: 'agreedNewRent', label: 'Mutabık Kalınan Yeni Aylık Kira Bedeli', default: '' }
+    ],
+    defaultClauses: [
+      'Taraflar, yukarıda belirtilen yeni kira dönemi için aylık kira bedelinin gösterilen tutar olarak uygulanması konusunda karşılıklı mutabakata varmıştır.',
+      'Kira ödemeleri her ay kararlaştırılan ödeme gününde Kiraya Verenin IBAN hesabına yatırılmaya devam edecek olup, ana kira sözleşmesinin diğer tüm hükümleri aynen geçerlidir.'
     ]
   }
 ];
 
-function buildLegalDocumentHtml(docType, prop, tenant, owner, customFields, ledgerSummary) {
+function formatClauseWithBoldLead(clauseText) {
+  const safe = String(clauseText || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  const colonIdx = safe.indexOf(':');
+  if (colonIdx > 0 && colonIdx < 85) {
+    return `<strong>${safe.slice(0, colonIdx + 1)}</strong>${safe.slice(colonIdx + 1)}`;
+  }
+  return safe;
+}
+
+function buildLegalDocumentHtml(docType, prop, tenant, owner, customFields, ledgerSummary, customClauses = null, extraOptions = {}) {
   const docMeta = RENTORA_DOC_CATALOG.find(d => d.id === docType) || RENTORA_DOC_CATALOG[0];
   const todayStr = new Date().toLocaleDateString('tr-TR');
+  const esc = (s) => String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
   const propName = prop ? prop.name : '................................................';
   const propAddress = prop ? `${prop.address || ''} ${prop.neighborhood || ''} ${prop.district || ''}/${prop.city || ''}`.trim() : '................................................';
   const propTapu = prop ? (prop.deedInfo || 'Ada/Parsel/Bağımsız Bölüm: Belirtilmedi') : '........................';
@@ -213,30 +293,38 @@ function buildLegalDocumentHtml(docType, prop, tenant, owner, customFields, ledg
 
   const tenantName = tenant ? tenant.name : (prop && prop.tenantName ? prop.tenantName : '................................................');
   const tenantIdentity = tenant ? (tenant.identity || '.........................') : '.........................';
-  const tenantPhone = tenant ? (tenant.phone || '.........................') : '.........................';
+  const tenantPhone = tenant ? (tenant.phone || '.........................') : (prop && prop.tenantPhone ? prop.tenantPhone : '.........................');
   const tenantEmail = tenant ? (tenant.email || '-') : '-';
   const tenantAddress = tenant ? (tenant.noticeAddress || propAddress) : propAddress;
   const rentAmount = tenant ? Number(tenant.rentAmount || 0) : (prop ? Number(prop.rentAmount || 0) : 0);
   const dueDay = tenant ? (tenant.dueDay || 5) : (prop ? (prop.dueDay || 5) : 5);
-  const contractStart = tenant ? (tenant.contractStart || '') : (prop ? (prop.contractStart || '') : '');
-  const contractEnd = tenant ? (tenant.contractEnd || '') : (prop ? (prop.contractEnd || '') : '');
+  const contractStartRaw = tenant ? (tenant.contractStart || '') : (prop ? (prop.contractStart || '') : '');
+  const contractEndRaw = tenant ? (tenant.contractEnd || '') : (prop ? (prop.contractEnd || '') : '');
+  const fmtIsoTR = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : d);
+  const contractStart = fmtIsoTR(contractStartRaw);
+  const contractEnd = fmtIsoTR(contractEndRaw);
   const depositVal = tenant ? (tenant.depositAmount || 0) : (prop ? (prop.depositAmount || 0) : 0);
 
   const fmtTL = (n) => (Number(n) || 0).toLocaleString('tr-TR') + ' TL';
 
-  // Common Header & Parties Block
+  const activeClauses = Array.isArray(customClauses) && customClauses.length > 0
+    ? customClauses.filter(c => String(c || '').trim().length > 0)
+    : (docMeta.defaultClauses || []);
+
+  const docTitleText = (extraOptions && extraOptions.customTitle) ? extraOptions.customTitle : docMeta.title.toUpperCase();
+
   const headerHtml = `
     <div class="legal-doc-header">
       <div class="ld-brand">
-        <strong>RENTORA LEGAL & PROPERTY ENGINE</strong>
-        <span>Belge Kodu: ${docMeta.code} • Mevzuat Dayanağı: ${docMeta.badge}</span>
+        <strong>RENTORA BELGE & SÖZLEŞME MERKEZİ</strong>
+        <span>Belge Kodu: ${esc(docMeta.code)} • Mevzuat Dayanağı: ${esc(docMeta.badge)}</span>
       </div>
       <div class="ld-date">
-        <strong>Düzenleme Tarihi:</strong> ${todayStr}<br/>
-        <span>Hukuki Kontrol: 6098 S. TBK / 6100 S. HMK</span>
+        <strong>Düzenleme Tarihi:</strong> ${esc(todayStr)}<br/>
+        <span>6098 S. TBK / 6100 S. HMK Uyumlu</span>
       </div>
     </div>
-    <h1 class="legal-doc-title">${docMeta.title.toUpperCase()}</h1>
+    <h1 class="legal-doc-title">${esc(docTitleText)}</h1>
   `;
 
   const partiesTableHtml = `
@@ -244,103 +332,104 @@ function buildLegalDocumentHtml(docType, prop, tenant, owner, customFields, ledg
     <table class="ld-table">
       <tr>
         <th width="28%">KİRAYA VEREN (MÜLK SAHİBİ)</th>
-        <td><strong>${ownerName}</strong> (T.C./VKN: ${ownerIdentity})<br/>Tel: ${ownerPhone} • Adres: ${ownerAddress}</td>
+        <td><strong>${esc(ownerName)}</strong> (T.C./VKN: ${esc(ownerIdentity)})<br/>Tel: ${esc(ownerPhone)} • Adres: ${esc(ownerAddress)}</td>
       </tr>
       <tr>
         <th>KİRACI</th>
-        <td><strong>${tenantName}</strong> (T.C./VKN: ${tenantIdentity})<br/>Tel: ${tenantPhone} • E-Posta: ${tenantEmail}<br/>Tebligat Adresi: ${tenantAddress}</td>
+        <td><strong>${esc(tenantName)}</strong> (T.C./VKN: ${esc(tenantIdentity)})<br/>Tel: ${esc(tenantPhone)} • E-Posta: ${esc(tenantEmail)}<br/>Tebligat Adresi: ${esc(tenantAddress)}</td>
       </tr>
       <tr>
         <th>KİRALANAN TAŞINMAZ</th>
-        <td><strong>${propName}</strong> (${propSpecs})<br/>Adres: ${propAddress}<br/>Tapu / Bağımsız Bölüm: ${propTapu}</td>
+        <td><strong>${esc(propName)}</strong> (${esc(propSpecs)})<br/>Adres: ${esc(propAddress)}<br/>Tapu / Bağımsız Bölüm: ${esc(propTapu)}</td>
       </tr>
       <tr>
         <th>ÖDEME HESABI (IBAN)</th>
-        <td>${ownerBank} — <strong>${ownerIban}</strong> (Alıcı: ${ownerName})</td>
+        <td>${esc(ownerBank)} — <strong>${esc(ownerIban)}</strong> (Alıcı: ${esc(ownerName)})</td>
       </tr>
     </table>
   `;
+
+  const clausesBlockHtml = activeClauses.length > 0
+    ? `
+      <div class="ld-section-title">${docType === 'konut_sozlesme' || docType === 'isyeri_sozlesme' ? 'III. GENEL VE ÖZEL SÖZLEŞME MADDELERİ' : 'III. HÜKÜMLER, BEYANLAR VE ÖZEL MADDELER'}</div>
+      <ol class="ld-clauses">
+        ${activeClauses.map(cl => `<li>${formatClauseWithBoldLead(cl)}</li>`).join('')}
+      </ol>
+    `
+    : '';
 
   let bodyContent = '';
 
   if (docType === 'konut_sozlesme' || docType === 'isyeri_sozlesme') {
     const isCommercial = docType === 'isyeri_sozlesme';
+    const fixturesVal = (customFields && customFields.fixturesList) ? customFields.fixturesList : (prop?.fixtures || 'Kombi, Ankastre Set, Kapı ve Tesisatlar sağlam ve çalışır vaziyette.');
     bodyContent = `
       ${partiesTableHtml}
       <div class="ld-section-title">II. TEMEL KİRA VE SÖZLEŞME ŞARTLARI</div>
       <table class="ld-table">
         <tr>
           <th width="28%">Sözleşme Başlangıç / Bitiş</th>
-          <td>Başlangıç: <strong>${contractStart || '..../..../202..'}</strong> — Bitiş: <strong>${contractEnd || '..../..../202..'}</strong> (1 Yıl)</td>
+          <td>Başlangıç: <strong>${esc(contractStart || '..../..../202..')}</strong> — Bitiş: <strong>${esc(contractEnd || '..../..../202..')}</strong> (1 Yıl)</td>
         </tr>
         <tr>
           <th>Aylık Kira Bedeli</th>
-          <td><strong>${fmtTL(rentAmount)}</strong> ${isCommercial ? '(Net / Stopaj Hariç)' : '(Net)'} — Yıllık Toplam: <strong>${fmtTL(rentAmount * 12)}</strong></td>
+          <td><strong>${esc(fmtTL(rentAmount))}</strong> ${isCommercial ? '(Net / Stopaj Hariç)' : '(Net)'} — Yıllık Toplam: <strong>${esc(fmtTL(rentAmount * 12))}</strong></td>
         </tr>
         <tr>
           <th>Ödeme Günü ve Şekli</th>
-          <td>Her ayın en geç <strong>${dueDay}. günü</strong> akşamına kadar Kiraya Verenin yukarıdaki IBAN hesabına yatırılır.</td>
+          <td>Her ayın en geç <strong>${esc(dueDay)}. günü</strong> akşamına kadar Kiraya Verenin yukarıdaki IBAN hesabına yatırılır.</td>
         </tr>
         <tr>
           <th>Güvence Bedeli (Depozito)</th>
-          <td><strong>${fmtTL(depositVal)}</strong> (TBK m.342 kapsamında üç aylık kira bedelini aşmamak üzere emanet güvence bedeli olarak alınmıştır.)</td>
+          <td><strong>${esc(fmtTL(depositVal))}</strong></td>
         </tr>
         <tr>
           <th>Kullanım Amacı</th>
-          <td>${customFields.usePurpose || customFields.commercialActivity || (isCommercial ? 'Ticari İşyeri' : 'Konut (Mesken)')}</td>
+          <td>${esc((customFields && (customFields.usePurpose || customFields.commercialActivity)) || (isCommercial ? 'Ticari İşyeri' : 'Konut (Mesken)'))}</td>
+        </tr>
+        <tr>
+          <th>Teslim Edilen Demirbaşlar</th>
+          <td>${esc(fixturesVal)}</td>
         </tr>
       </table>
-
-      <div class="ld-section-title">III. ÖZEL HÜKÜMLER (6098 SAYILI TBK UYUMLU)</div>
-      <ol class="ld-clauses">
-        <li><strong>Özenle Kullanma ve Komşuluk Hukuku (TBK m.316):</strong> Kiracı, kiralananı sözleşmeye uygun olarak özenle kullanmak ve taşınmazın bulunduğu bina/site sakinlerine karşı komşuluk hukuku kurallarına uymakla yükümlüdür.</li>
-        <li><strong>Kira Artış Oranı (TBK m.344):</strong> ${customFields.increaseClause || 'Tarafların yenilenen kira dönemlerinde uygulanacak kira bedeline ilişkin anlaşmaları, bir önceki kira yılında tüketici fiyat endeksindeki (TÜFE) on iki aylık ortalamalara göre değişim oranını geçmemek koşuluyla geçerlidir.'}</li>
-        ${isCommercial ? `<li><strong>Stopaj ve Vergiler:</strong> ${customFields.withholdingTax || 'İşyeri kirasına ilişkin muhtasar beyanname ve kira stopajı yasal süresi içinde Kiracı tarafından ödenir.'}</li>` : ''}
-        <li><strong>Alt Kira ve Devir Yasağı (TBK m.322-323):</strong> Kiracı, Kiraya Verenin yazılı rızası olmaksızın kiralananı üçüncü kişiye kiralayamaz, alt kiraya veremez veya kira ilişkisini devredemez.</li>
-        <li><strong>Yan Giderler ve Abonelikler (TBK m.314):</strong> Elektrik, su, doğalgaz, internet abonelikleri Kiracı adına açtırılır; kullanıma ilişkin tüm faturalar ve olağan site/apartman işletme aidatı Kiracı tarafından ödenir.</li>
-        <li><strong>Temerrüt ve Muacceliyet (TBK m.315 & m.346):</strong> Kira bedelinin süresinde ödenmemesi halinde TBK m.315 uyarınca Kiracıya yazılı olarak en az 30 gün süre verilerek ödeme ihtar edilir. Konut ve çatılı işyeri kiralarında ceza koşulu veya sonraki ayların muaccel olacağına dair anlaşmalar TBK m.346 gereği uygulanmaz.</li>
-        <li><strong>Demirbaşlar ve İade (TBK m.334):</strong> ${customFields.fixturesList || 'Taşınmaz sağlam ve eksiksiz teslim edilmiş olup, tahliye anında olağan kullanımdan doğan yıpranmalar dışında teslim alındığı durumda iade edilir.'}</li>
-        <li><strong>Yetkili Mahkeme ve İcra Dairesi (6100 s. HMK):</strong> İşbu sözleşmeden doğacak uyuşmazlıklarda taşınmazın bulunduğu yer Sulh Hukuk Mahkemeleri ve İcra Müdürlükleri yetkilidir.</li>
-      </ol>
+      ${clausesBlockHtml}
     `;
   } else if (docType === 'tahliye_taahhutnamesi') {
     bodyContent = `
-      <div class="ld-warning-box">
-        <strong>TBK m.352/1 GEÇERLİLİK ŞARTI UYARISI:</strong> Yazılı tahliye taahhütnamesinin hukuken geçerli olabilmesi için <u>kiralananın kiracıya fiilen teslim edilmesinden sonra</u> (kira sözleşmesinden sonraki bir tarihte) serbest iradeyle düzenlenmiş olması ve belirli bir tahliye tarihi içermesi şarttır. Kira sözleşmesiyle aynı gün imzalanan taahhütnameler Yargıtay içtihatları uyarınca geçersiz sayılabilmektedir.
+      <div class="ld-warning-box no-print">
+        <strong>TBK m.352/1 GEÇERLİLİK HATIRLATMASI (Yazıcıda Çıkmaz):</strong> Yazılı tahliye taahhütnamesinin kiralananın fiilen tesliminden sonraki bir tarihte düzenlenmiş olması ve belirli bir tahliye tarihi içermesi önerilir.
       </div>
       ${partiesTableHtml}
-      <div class="ld-section-title">II. TAHLİYE TAAHHÜT BEYANI (TBK m.352/1)</div>
-      <p class="ld-paragraph">
-        Halen kiracısı olarak kullanmakta olduğum ve <strong>${customFields.deliveryConfirmDate || contractStart || '..../..../202..'}</strong> tarihinde fiilen teslim alarak yerleştiğim yukarıda açık adresi yazılı taşınmazı, hiçbir ihtar, ihbar veya hüküm istihsaline gerek kalmaksızın <strong>${customFields.evacuationDate || contractEnd || '..../..../202..'}</strong> tarihinde boş, sağlam, temiz ve eksiksiz olarak Kiraya Verene tahliye edip anahtarlarını teslim edeceğimi; belirtilen tarihte tahliye etmediğim takdirde 2004 sayılı İcra ve İflas Kanunu m.272 ve 6098 sayılı Türk Borçlar Kanunu m.352/1 hükümleri uyarınca yapılacak icra takibi ve tahliye masraflarını ödeyeceğimi serbest irademle, kayıtsız ve şartsız olarak kabul, beyan ve taahhüt ederim.
-      </p>
+      <div class="ld-section-title">II. TESLİM VE TAAHHÜT TARİHLERİ</div>
       <table class="ld-table">
         <tr>
           <th width="35%">Kiralananın Fiili Teslim Tarihi</th>
-          <td><strong>${customFields.deliveryConfirmDate || contractStart || '..../..../202..'}</strong></td>
+          <td><strong>${esc((customFields && customFields.deliveryConfirmDate) || contractStart || '..../..../202..')}</strong></td>
         </tr>
         <tr>
           <th>Taahhütname Düzenleme (İmza) Tarihi</th>
-          <td><strong>${customFields.commitmentSignDate || todayStr}</strong></td>
+          <td><strong>${esc((customFields && customFields.commitmentSignDate) || todayStr)}</strong></td>
         </tr>
         <tr>
           <th>Taahhüt Edilen Kesin Tahliye Tarihi</th>
-          <td><strong>${customFields.evacuationDate || contractEnd || '..../..../202..'}</strong></td>
+          <td><strong>${esc((customFields && customFields.evacuationDate) || contractEnd || '..../..../202..')}</strong></td>
         </tr>
         <tr>
           <th>Aile Konutu / Eş Rızası Notu</th>
-          <td>${customFields.spouseNotice || 'Aile konutu ise eşin de imzası alınmalıdır.'}</td>
+          <td>${esc((customFields && customFields.spouseNotice) || 'Aile konutu ise eşin de imzası alınmalıdır.')}</td>
         </tr>
       </table>
+      ${clausesBlockHtml}
     `;
   } else if (docType === 'borc_dokumu') {
     const rowsHtml = (ledgerSummary && ledgerSummary.rows && ledgerSummary.rows.length > 0)
       ? ledgerSummary.rows.map(r => `
           <tr>
-            <td>${r.periodTitle}</td>
-            <td>${fmtTL(r.expected)}</td>
-            <td>${fmtTL(r.paid)}</td>
-            <td><strong>${fmtTL(r.remaining)}</strong></td>
-            <td>${r.statusLabel}</td>
+            <td>${esc(r.periodTitle)}</td>
+            <td>${esc(fmtTL(r.expected))}</td>
+            <td>${esc(fmtTL(r.paid))}</td>
+            <td><strong>${esc(fmtTL(r.remaining))}</strong></td>
+            <td>${esc(r.statusLabel)}</td>
           </tr>
         `).join('')
       : `<tr><td colspan="5">Kayıtlı dönem tahakkuku bulunamadı.</td></tr>`;
@@ -362,80 +451,84 @@ function buildLegalDocumentHtml(docType, prop, tenant, owner, customFields, ledg
       </table>
       <div class="ld-total-band">
         <span>TOPLAM MUACCEL KALAN KİRA BORCU:</span>
-        <strong>${fmtTL(ledgerSummary ? ledgerSummary.totalDebt : 0)}</strong>
+        <strong>${esc(fmtTL(ledgerSummary ? ledgerSummary.totalDebt : 0))}</strong>
       </div>
-      <p class="ld-paragraph">${customFields.statementNote || ''}</p>
+      ${(customFields && customFields.statementNote) ? `<p class="ld-paragraph">${esc(customFields.statementNote)}</p>` : ''}
+      ${clausesBlockHtml}
     `;
   } else if (docType === 'ihtarname_taslagi') {
     bodyContent = `
       ${partiesTableHtml}
-      <div class="ld-section-title">II. İHTAR KONUSU VE TBK m.315 UYARINCA YASAL SÜRE BİLDİRİMİ</div>
-      <p class="ld-paragraph">
-        Sayın <strong>${tenantName}</strong>,<br/><br/>
-        Taraflar arasında akdedilen kira sözleşmesi uyarınca kiracısı bulunduğunuz yukarıda adresi yazılı taşınmaza ait aşağıda dökümü belirtilen kira bedelleri vadesinde ödenmemiş olup muaccel hale gelmiştir:
-      </p>
+      <div class="ld-section-title">II. İHTAR KONUSU BORÇ VE YASAL ÖDEME SÜRESİ</div>
       <table class="ld-table">
         <tr>
           <th width="32%">Ödenmeyen Kira Dönemleri</th>
-          <td><strong>${customFields.unpaidPeriodsDetail || (ledgerSummary ? ledgerSummary.unpaidText : 'İlgili kira dönemleri')}</strong></td>
+          <td><strong>${esc((customFields && customFields.unpaidPeriodsDetail) || (ledgerSummary ? ledgerSummary.unpaidText : 'İlgili kira dönemleri'))}</strong></td>
         </tr>
         <tr>
           <th>Toplam Muaccel Kira Borcu</th>
-          <td><strong>${customFields.totalDefaultAmount || fmtTL(ledgerSummary ? ledgerSummary.totalDebt : rentAmount)}</strong></td>
+          <td><strong>${esc((customFields && customFields.totalDefaultAmount) || fmtTL(ledgerSummary ? ledgerSummary.totalDebt : rentAmount))}</strong></td>
         </tr>
         <tr>
           <th>Verilen Yasal Ödeme Süresi</th>
-          <td><strong>${customFields.legalDeadlineDays || '30 (Otuz) Gün (TBK m.315/2)'}</strong></td>
+          <td><strong>${esc((customFields && customFields.legalDeadlineDays) || '30 (Otuz) Gün (TBK m.315/2)')}</strong></td>
         </tr>
       </table>
-      <p class="ld-paragraph">
-        İşbu ihtarnamenin tarafınıza tebliğinden itibaren <strong>30 (otuz) gün</strong> içerisinde yukarıda belirtilen toplam kira borcunu Kiraya Verenin IBAN hesabına ödemeniz; aksi takdirde 6098 sayılı Türk Borçlar Kanunu m.315 ve 2004 sayılı İcra ve İflas Kanunu hükümleri uyarınca kira sözleşmesinin feshedilerek tahliye talepli icra takibi ve dava yoluna başvurulacağı, yargılama giderleri ile vekâlet ücretinin tarafınıza yükletileceği ihtaren bildirilir.
-      </p>
+      ${clausesBlockHtml}
     `;
   } else {
-    // Dynamic structured layout for all other official documents (DOC-04, 05, 06, 07, 09, 10, 12, 13, 14)
     const customRows = (docMeta.fields || []).map(f => `
       <tr>
-        <th width="32%">${f.label}</th>
-        <td>${(customFields && customFields[f.key]) ? customFields[f.key] : f.default || '-'}</td>
+        <th width="32%">${esc(f.label)}</th>
+        <td>${esc((customFields && customFields[f.key]) ? customFields[f.key] : (f.default || '-'))}</td>
       </tr>
     `).join('');
 
     bodyContent = `
       ${partiesTableHtml}
-      <div class="ld-section-title">II. BELGE DETAYLARI VE TUTANAK HÜKÜMLERİ</div>
+      <div class="ld-section-title">II. BELGE DETAYLARI</div>
       <table class="ld-table">
         <tr>
           <th width="32%">Güncel Kira & Ödeme Günü</th>
-          <td>Aylık Kira: <strong>${fmtTL(rentAmount)}</strong> • Ödeme Günü: Her ayın <strong>${dueDay}. günü</strong></td>
+          <td>Aylık Kira: <strong>${esc(fmtTL(rentAmount))}</strong> • Ödeme Günü: Her ayın <strong>${esc(dueDay)}. günü</strong></td>
         </tr>
         <tr>
-          <th>Sözleşme Dönemi</th>
-          <td>${contractStart || '-'} / ${contractEnd || '-'} • Güvence Bedeli (Depozito): ${fmtTL(depositVal)}</td>
+          <th>Sözleşme Dönemi & Depozito</th>
+          <td>${esc(contractStart || '-')} / ${esc(contractEnd || '-')} • Güvence Bedeli (Depozito): ${esc(fmtTL(depositVal))}</td>
         </tr>
         ${customRows}
       </table>
-      <p class="ld-paragraph">
-        İşbu <strong>${docMeta.title}</strong> taraflarca okunarak içeriğindeki bilgilerin doğruluğu teyit edilmiş ve iki nüsha halinde imza altına alınmıştır.
-      </p>
+      ${clausesBlockHtml}
     `;
   }
 
+  const guarantorBoxHtml = (extraOptions && extraOptions.includeGuarantor)
+    ? `
+      <div class="ld-sig-box">
+        <strong>MÜTESELSİL KEFİL (TBK m.583)</strong>
+        <span>${esc(extraOptions.guarantorName || 'Ad Soyad / T.C. / El Yazısı Beyan')}</span>
+        <div class="ld-sig-space">İmza</div>
+      </div>
+    `
+    : '';
+
+  const sigColsStyle = (extraOptions && extraOptions.includeGuarantor)
+    ? 'style="grid-template-columns: repeat(3, 1fr);"'
+    : '';
+
   const signaturesHtml = `
-    <div class="ld-signatures">
+    <div class="ld-signatures" ${sigColsStyle}>
       <div class="ld-sig-box">
         <strong>KİRAYA VEREN (MÜLK SAHİBİ)</strong>
-        <span>${ownerName}</span>
+        <span>${esc(ownerName)}</span>
         <div class="ld-sig-space">İmza</div>
       </div>
       <div class="ld-sig-box">
         <strong>KİRACI</strong>
-        <span>${tenantName}</span>
+        <span>${esc(tenantName)}</span>
         <div class="ld-sig-space">İmza</div>
       </div>
-    </div>
-    <div class="ld-legal-footer">
-      <strong>Hukuki Uyarı & Mevzuat Notu:</strong> İşbu belge RENTORA Belge Merkezi tarafından 6098 sayılı Türk Borçlar Kanunu ve 6100 sayılı HMK genel hükümleri çerçevesinde standart şablon olarak üretilmiştir (Mevzuat Kontrol Tarihi: ${todayStr}). Somut uyuşmazlıklar, resmi noter ihtarnameleri ve icra/dava süreçleri için bir avukattan hukuki danışmanlık alınması tavsiye edilir; bu belge tek başına avukat incelemesi yerine geçmez.
+      ${guarantorBoxHtml}
     </div>
   `;
 

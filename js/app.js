@@ -8,7 +8,7 @@ const MEMBERS_REGISTRY_KEY = 'rentora_members_registry_v1';
 const ACTIVE_SESSION_KEY = 'rentora_active_member_session_v1';
 const SERVER_API_TOKEN_KEY = 'rentora_lan_api_token_v1';
 const REMEMBERED_BACKUP_PASS_KEY = 'rentora_device_backup_pass_v1';
-const CURRENT_APP_VERSION = '1.3.9';
+const CURRENT_APP_VERSION = '1.4.0';
 const AUTH_GATE_STORAGE_KEY = 'rentora_device_auth_token_v1';
 const AUTH_EXPECTED_SHA256 = 'e218ae2a89bd223788f205564aed0c31b711a49ec697f66ccd1e6799f38bb62c';
 const LEGACY_KEYS = ['rentora_enterprise_v1', 'avigen_kira_takip_v1'];
@@ -55,7 +55,8 @@ let state = {
   paymentAuditLog: [],  // Immutable audit history of collections, partial payments, bulk distributions, and reversals
   expenses: [],         // Income, expenses, and deposit escrow movements
   increaseHistory: [],  // History of TÜFE calculations and applied rent increases
-  savedDocuments: []    // Archive of generated legal contracts, commitments, and notices
+  savedDocuments: [],   // Archive of generated legal contracts, commitments, and notices
+  customDocTemplates: {} // User-customized clause & field defaults per document type (DOC-01..DOC-14)
 };
 
 // Active Period & Filter States
@@ -744,7 +745,8 @@ function migrateAndNormalizeState(incoming) {
     paymentAuditLog: Array.isArray(incoming.paymentAuditLog) ? incoming.paymentAuditLog : [],
     expenses: Array.isArray(incoming.expenses) ? incoming.expenses : [],
     increaseHistory: Array.isArray(incoming.increaseHistory) ? incoming.increaseHistory : [],
-    savedDocuments: Array.isArray(incoming.savedDocuments) ? incoming.savedDocuments : []
+    savedDocuments: Array.isArray(incoming.savedDocuments) ? incoming.savedDocuments : [],
+    customDocTemplates: (incoming.customDocTemplates && typeof incoming.customDocTemplates === 'object') ? incoming.customDocTemplates : (state.customDocTemplates || {})
   };
   return merged;
 }
@@ -3309,21 +3311,170 @@ function renderDocumentsTab() {
   if (cntEl) cntEl.textContent = (state.savedDocuments || []).length;
   if (archBox) {
     if (!state.savedDocuments || state.savedDocuments.length === 0) {
-      archBox.innerHTML = `<p style="font-size:0.78rem; color:var(--text-muted);">Oluşturduğunuz sözleşme ve belgeler burada arşivlenir.</p>`;
+      archBox.innerHTML = `<p style="font-size:0.78rem; color:var(--text-muted);">Oluşturduğunuz ve düzenlediğiniz sözleşme/belgeler burada arşivlenir.</p>`;
     } else {
       archBox.innerHTML = state.savedDocuments.map(doc => `
         <div class="compact-row">
           <div>
-            <strong style="font-size:0.83rem; display:block;">${escapeHtml(doc.title)}</strong>
+            <strong style="font-size:0.83rem; display:block;">${escapeHtml(doc.title)}${doc.edited ? ' <span style="color:#008f65; font-size:0.7rem;">(Özelleştirildi)</span>' : ''}</strong>
             <span style="font-size:0.72rem; color:var(--text-muted);">${escapeHtml(doc.date)} • ${escapeHtml(doc.propertyName)} • ${escapeHtml(doc.tenantName)}</span>
           </div>
-          <button class="btn-outline-sm" onclick="reopenSavedDocument('${doc.id}')">
-            <i class="ph ph-file-pdf"></i> Aç / PDF
-          </button>
+          <div style="display:flex; gap:6px;">
+            <button type="button" class="btn-outline-sm" onclick="reopenSavedDocument('${doc.id}')">
+              <i class="ph-bold ph-pencil-simple-line"></i> Aç & Düzenle
+            </button>
+            <button type="button" class="btn-danger-sm" style="padding:4px 8px;" onclick="deleteSavedDocument('${doc.id}')" title="Arşivden Sil">
+              <i class="ph-bold ph-trash"></i>
+            </button>
+          </div>
         </div>
       `).join('');
     }
   }
+}
+
+let activeDocEditorType = '';
+let workingDocClauses = [];
+let currentPreviewArchiveDocId = '';
+
+const LANDLORD_CLAUSE_PRESETS = {
+  boya: 'Boyalı ve Temiz Teslim Şartı: Kiralanan taşınmaz Kiracıya duvarları yeni boyanmış ve genel temizliği yapılmış şekilde teslim edilmiş olup, tahliye tarihinde aynı şekilde temiz ve boyalı olarak teslim edilecektir.',
+  kefil: 'Müşterek Borçlu ve Müteselsil Kefalet (TBK m.583): İşbu sözleşmeyi Müteselsil Kefil sıfatıyla imzalayan kefil, Kiracının işbu sözleşmeden doğacak kira, yan gider ve hasar borçlarından azami 1 (bir) yıllık kira bedeli ve ferileri tutarında müşterek borçlu ve müteselsil kefil olarak sorumludur.',
+  aidat: 'Apartman/Site Aidatı ve Demirbaş Giderleri: Kiralananın olağan kullanımına ilişkin aylık işletme aidatı Kiracıya; binanın özüne ilişkin büyük yatırım ve demirbaş yenileme giderleri ise Kiraya Verene aittir.',
+  evcil: 'Bina Yönetim Planı ve Komşuluk Kuralları: Kiracı, apartman/site yönetim planına uymayı, gürültü ve ortak alan kullanımı konusunda komşuluk hukukunu gözetmeyi kabul ve taahhüt eder.',
+  gosterim: 'Tahliye veya Satış Halinde Gösterim İzni (TBK m.319): Sözleşmenin sona ermesinden önceki son 30 gün içerisinde veya taşınmazın satışa çıkarılması halinde Kiracı, önceden haber verilmek kaydıyla taşınmazın makul saatlerde gezilip görülmesine izin vermekle yükümlüdür.'
+};
+
+function getEffectiveClausesForDocType(docId) {
+  const meta = (typeof RENTORA_DOC_CATALOG !== 'undefined')
+    ? (RENTORA_DOC_CATALOG.find(d => d.id === docId) || RENTORA_DOC_CATALOG[0])
+    : null;
+  const savedCustom = state.customDocTemplates && state.customDocTemplates[docId];
+  if (savedCustom && Array.isArray(savedCustom.clauses) && savedCustom.clauses.length > 0) {
+    return [...savedCustom.clauses];
+  }
+  return meta && Array.isArray(meta.defaultClauses) ? [...meta.defaultClauses] : [];
+}
+
+function renderDocClausesEditor(forceReloadForType = false) {
+  const docId = document.getElementById('docBuilderTypeSelect')?.value || 'konut_sozlesme';
+  const container = document.getElementById('docClausesListContainer');
+  const countBadge = document.getElementById('docClausesCountBadge');
+  const savedBadge = document.getElementById('docTemplateSavedBadge');
+  if (!container) return;
+
+  if (forceReloadForType || activeDocEditorType !== docId || workingDocClauses.length === 0) {
+    activeDocEditorType = docId;
+    workingDocClauses = getEffectiveClausesForDocType(docId);
+  }
+
+  if (countBadge) countBadge.textContent = workingDocClauses.length;
+  const hasSavedCustom = Boolean(state.customDocTemplates && state.customDocTemplates[docId]);
+  if (savedBadge) {
+    savedBadge.innerHTML = hasSavedCustom
+      ? `<strong style="color:#008f65;">⭐ Kendi Kayıtlı Şablonunuz Kullanılıyor</strong> • İstediğiniz maddeyi değiştirebilir, silebilir veya sıfırlayabilirsiniz.`
+      : `💡 Her maddeyi doğrudan değiştirebilir, silebilir, yeni özel şart ekleyebilir veya kendi şablonunuz olarak kaydedebilirsiniz.`;
+  }
+
+  if (workingDocClauses.length === 0) {
+    container.innerHTML = `<div style="font-size:0.76rem; color:var(--text-muted); padding:8px;">Henüz madde yok. "+ Yeni Madde Ekle" butonuna basarak madde ekleyebilirsiniz.</div>`;
+    return;
+  }
+
+  container.innerHTML = workingDocClauses.map((cl, idx) => `
+    <div class="doc-clause-edit-row">
+      <span class="doc-clause-num">${idx + 1}</span>
+      <textarea class="form-control doc-clause-textarea" rows="2" oninput="onDocClauseTextInput(${idx}, this.value)" placeholder="${idx + 1}. Madde metnini buraya yazın...">${escapeHtml(cl)}</textarea>
+      <div class="doc-clause-controls">
+        <button type="button" class="doc-clause-ctrl-btn" onclick="moveCustomDocClause(${idx}, -1)" title="Yukarı Taşı"><i class="ph-bold ph-caret-up"></i></button>
+        <button type="button" class="doc-clause-ctrl-btn" onclick="moveCustomDocClause(${idx}, 1)" title="Aşağı Taşı"><i class="ph-bold ph-caret-down"></i></button>
+        <button type="button" class="doc-clause-ctrl-btn danger" onclick="removeCustomDocClause(${idx})" title="Bu Maddeyi Sil"><i class="ph-bold ph-trash"></i></button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function onDocClauseTextInput(idx, val) {
+  if (idx >= 0 && idx < workingDocClauses.length) {
+    workingDocClauses[idx] = val;
+  }
+}
+
+function addCustomDocClause(initialText = '') {
+  const txt = initialText || 'Özel Şart: Taraflar burada belirtilen hususlarda karşılıklı olarak anlaşmıştır.';
+  workingDocClauses.push(txt);
+  renderDocClausesEditor(false);
+  const acc = document.getElementById('docClausesEditorAccordion');
+  if (acc) acc.open = true;
+  setTimeout(() => {
+    const areas = document.querySelectorAll('#docClausesListContainer .doc-clause-textarea');
+    const last = areas[areas.length - 1];
+    if (last) {
+      last.focus();
+      last.select();
+    }
+  }, 60);
+}
+
+function addPresetDocClause(presetKey) {
+  const txt = LANDLORD_CLAUSE_PRESETS[presetKey];
+  if (!txt) return;
+  workingDocClauses.push(txt);
+  renderDocClausesEditor(false);
+  showToast('➕ Özel madde sözleşmeye eklendi');
+}
+
+function removeCustomDocClause(idx) {
+  if (idx < 0 || idx >= workingDocClauses.length) return;
+  workingDocClauses.splice(idx, 1);
+  renderDocClausesEditor(false);
+  showToast('🗑️ Madde kaldırıldı');
+}
+
+function moveCustomDocClause(idx, dir) {
+  const target = idx + dir;
+  if (target < 0 || target >= workingDocClauses.length) return;
+  const tmp = workingDocClauses[idx];
+  workingDocClauses[idx] = workingDocClauses[target];
+  workingDocClauses[target] = tmp;
+  renderDocClausesEditor(false);
+}
+
+function saveCurrentDocTemplateAsDefault() {
+  const docId = document.getElementById('docBuilderTypeSelect')?.value || 'konut_sozlesme';
+  const cleanedClauses = workingDocClauses.map(c => String(c || '').trim()).filter(Boolean);
+  const fieldDefaults = {};
+  document.querySelectorAll('.doc-custom-input').forEach(inp => {
+    fieldDefaults[inp.getAttribute('data-dkey')] = inp.value;
+  });
+  state.customDocTemplates = state.customDocTemplates || {};
+  state.customDocTemplates[docId] = {
+    clauses: cleanedClauses,
+    fields: fieldDefaults,
+    updatedAt: Date.now()
+  };
+  saveState();
+  renderDocClausesEditor(false);
+  showToast('⭐ Özelleştirdiğiniz maddeler bu belge türü için kalıcı şablon olarak kaydedildi!');
+}
+
+function resetCurrentDocTemplateToDefault() {
+  const docId = document.getElementById('docBuilderTypeSelect')?.value || 'konut_sozlesme';
+  if (state.customDocTemplates && state.customDocTemplates[docId]) {
+    if (!confirm('Bu belge için kaydettiğiniz özel şablon silinip standart TBK maddelerine dönülsün mü?')) return;
+    delete state.customDocTemplates[docId];
+    saveState();
+  }
+  activeDocEditorType = '';
+  workingDocClauses = [];
+  renderDocCustomFields();
+  showToast('↺ Standart TBK şablon maddeleri yüklendi');
+}
+
+function onToggleDocGuarantorChk() {
+  const chk = document.getElementById('docIncludeGuarantorChk');
+  const inp = document.getElementById('docGuarantorNameInput');
+  if (inp) inp.style.display = chk?.checked ? 'inline-block' : 'none';
 }
 
 function syncDocBuilderTenants() {
@@ -3342,36 +3493,37 @@ function syncDocBuilderTenants() {
 
 function onDocBuilderPropertyChange() {
   syncDocBuilderTenants();
-  renderDocCustomFields();
+  renderDocCustomFields(false);
 }
 
 function onDocBuilderSelectionChange() {
-  renderDocCustomFields();
+  renderDocCustomFields(true);
 }
 
 function selectDocTemplateFromCatalog(docId) {
   const sel = document.getElementById('docBuilderTypeSelect');
   if (sel) {
     sel.value = docId;
-    renderDocCustomFields();
+    renderDocCustomFields(true);
     document.querySelector('.main-viewport')?.scrollTo({ top: 0, behavior: 'smooth' });
-    showToast('Belge şablonu seçildi, bilgileri kontrol edip önizleyin');
+    showToast('Belge şablonu seçildi — maddeleri düzenleyip oluşturabilirsiniz');
   }
 }
 
 function quickOpenLegalDoc(docId, propId) {
   switchTab('documents');
+  switchSubManagement('docs_hub');
   const typeSel = document.getElementById('docBuilderTypeSelect');
   const propSel = document.getElementById('docBuilderPropertySelect');
   if (typeSel) typeSel.value = docId;
   if (propSel && propId) propSel.value = propId;
   syncDocBuilderTenants();
-  renderDocCustomFields();
+  renderDocCustomFields(true);
   openLegalDocumentPreview();
 }
 
-function renderDocCustomFields() {
-  const docId = document.getElementById('docBuilderTypeSelect')?.value;
+function renderDocCustomFields(reloadClauses = true) {
+  const docId = document.getElementById('docBuilderTypeSelect')?.value || 'konut_sozlesme';
   const propId = document.getElementById('docBuilderPropertySelect')?.value;
   const box = document.getElementById('docBuilderCustomFields');
   if (!box || typeof RENTORA_DOC_CATALOG === 'undefined') return;
@@ -3380,9 +3532,11 @@ function renderDocCustomFields() {
   const prop = state.properties.find(p => p.id === propId);
   const periodKey = getPeriodKey();
   const info = prop ? getPropertyPeriodStatus(prop, periodKey) : null;
+  const savedCustomFields = (state.customDocTemplates && state.customDocTemplates[docId]?.fields) || {};
 
   box.innerHTML = (meta.fields || []).map(f => {
-    let val = f.default || '';
+    let val = savedCustomFields[f.key] !== undefined ? savedCustomFields[f.key] : (f.default || '');
+    if (f.key === 'fixturesList' && prop && prop.fixtures && !savedCustomFields[f.key]) val = prop.fixtures;
     if (f.key === 'depositAmountText' && prop) val = formatCurrency(prop.depositAmount || 0);
     if (f.key === 'receiptPeriod') val = getPeriodTitle(periodKey);
     if (f.key === 'paidAmountText' && info) val = formatCurrency(info.paid || info.expected);
@@ -3399,6 +3553,8 @@ function renderDocCustomFields() {
       </div>
     `;
   }).join('');
+
+  renderDocClausesEditor(reloadClauses);
 }
 
 function buildPropertyLedgerSummary(prop) {
@@ -3431,6 +3587,149 @@ function buildPropertyLedgerSummary(prop) {
   };
 }
 
+function enableLiveEditableSheetInPreview(showToolbar = true) {
+  const tb = document.getElementById('legalLiveEditToolbar');
+  if (tb) tb.style.display = showToolbar ? 'flex' : 'none';
+  const wordBtn = document.getElementById('legalWordDownloadBtn');
+  if (wordBtn) wordBtn.style.display = 'inline-flex';
+  const sheet = document.querySelector('#legalPrintableContainer .legal-document-sheet');
+  if (sheet && showToolbar) {
+    sheet.setAttribute('contenteditable', 'true');
+    sheet.setAttribute('spellcheck', 'false');
+    sheet.oninput = () => {
+      syncCurrentLiveSheetToArchive(false);
+    };
+  }
+}
+
+function syncCurrentLiveSheetToArchive(showConfirmToast = false) {
+  const container = document.getElementById('legalPrintableContainer');
+  if (!container || !currentPreviewArchiveDocId) return;
+  const doc = (state.savedDocuments || []).find(d => d.id === currentPreviewArchiveDocId);
+  if (doc) {
+    doc.html = container.innerHTML;
+    doc.edited = true;
+    saveState();
+    if (showConfirmToast) {
+      renderDocumentsTab();
+      showToast('💾 Belge üzerindeki tüm düzenlemeleriniz kaydedildi ✅');
+    }
+  }
+}
+
+function saveLiveEditedLegalDocument() {
+  syncCurrentLiveSheetToArchive(true);
+}
+
+function insertClauseIntoLivePreview() {
+  const sheet = document.querySelector('#legalPrintableContainer .legal-document-sheet');
+  if (!sheet) return;
+  let list = sheet.querySelector('ol.ld-clauses');
+  if (!list) {
+    const secTitle = document.createElement('div');
+    secTitle.className = 'ld-section-title';
+    secTitle.textContent = 'ÖZEL ŞARTLAR VE EK MADDELER';
+    list = document.createElement('ol');
+    list.className = 'ld-clauses';
+    const sigs = sheet.querySelector('.ld-signatures');
+    if (sigs) {
+      sheet.insertBefore(secTitle, sigs);
+      sheet.insertBefore(list, sigs);
+    } else {
+      sheet.appendChild(secTitle);
+      sheet.appendChild(list);
+    }
+  }
+  const li = document.createElement('li');
+  li.innerHTML = '<strong>Özel Şart:</strong> Yeni kira sözleşmesi maddesini buraya yazın...';
+  list.appendChild(li);
+  li.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+  // Focus & select the newly added clause text for immediate typing
+  try {
+    const range = document.createRange();
+    range.selectNodeContents(li);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  } catch (e) {}
+
+  syncCurrentLiveSheetToArchive(false);
+  showToast('➕ Yeni madde kağıda eklendi — doğrudan yazabilirsiniz');
+}
+
+function insertGuarantorIntoLivePreview() {
+  const sigs = document.querySelector('#legalPrintableContainer .ld-signatures');
+  if (!sigs) return;
+  if (sigs.children.length >= 3) {
+    showToast('Kefil imza kutusu zaten belgede mevcut');
+    return;
+  }
+  sigs.style.gridTemplateColumns = 'repeat(3, 1fr)';
+  const box = document.createElement('div');
+  box.className = 'ld-sig-box';
+  box.innerHTML = `
+    <strong>MÜTESELSİL KEFİL (TBK m.583)</strong>
+    <span>Ad Soyad / T.C. Kimlik No</span>
+    <div class="ld-sig-space">İmza</div>
+  `;
+  sigs.appendChild(box);
+  box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  syncCurrentLiveSheetToArchive(false);
+  showToast('✍️ Müteselsil Kefil imza kutusu belgeye eklendi');
+}
+
+function printCurrentLegalPreview() {
+  syncCurrentLiveSheetToArchive(false);
+  window.print();
+}
+
+function downloadLegalPreviewAsWord() {
+  syncCurrentLiveSheetToArchive(false);
+  const container = document.getElementById('legalPrintableContainer');
+  const title = (document.getElementById('legalPreviewModalTitle')?.textContent || 'RENTORA_Sozlesme').trim();
+  if (!container) return;
+
+  // Clone and strip any .no-print elements for a pristine Word document
+  const clone = container.cloneNode(true);
+  clone.querySelectorAll('.no-print').forEach(el => el.remove());
+  const sheet = clone.querySelector('.legal-document-sheet');
+  if (sheet) sheet.removeAttribute('contenteditable');
+
+  const wordDocHtml = `
+    <html xmlns:o="urn:schemas-microsoft-com:office:office"
+          xmlns:w="urn:schemas-microsoft-com:office:word"
+          xmlns="http://www.w3.org/TR/REC-html40">
+    <head>
+      <meta charset="utf-8" />
+      <title>${escapeHtml(title)}</title>
+      <style>
+        body { font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a; font-size: 10.5pt; line-height: 1.45; }
+        h1 { text-align: center; font-size: 14pt; margin: 10pt 0 12pt; }
+        .legal-doc-header { border-bottom: 2px solid #0f172a; padding-bottom: 6pt; margin-bottom: 10pt; font-size: 9pt; }
+        .ld-section-title { background: #f1f5f9; font-weight: bold; font-size: 10pt; padding: 4pt 7pt; border-left: 3pt solid #059669; margin: 10pt 0 6pt; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 8pt; font-size: 9.5pt; }
+        th, td { border: 1px solid #94a3b8; padding: 5pt 7pt; text-align: left; vertical-align: top; }
+        th { background: #f8fafc; font-weight: bold; }
+        ol.ld-clauses { padding-left: 16pt; margin: 4pt 0 10pt; }
+        ol.ld-clauses li { margin-bottom: 5pt; text-align: justify; }
+        .ld-signatures { width: 100%; margin-top: 22pt; }
+        .ld-sig-box { border: 1px dashed #94a3b8; padding: 10pt; text-align: center; margin-bottom: 8pt; }
+      </style>
+    </head>
+    <body>${clone.innerHTML}</body>
+    </html>
+  `;
+
+  const blob = new Blob(['\ufeff', wordDocHtml], { type: 'application/msword;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  const safeName = title.replace(/[^\w\u00C0-\u024F\s-]/g, '').trim().replace(/\s+/g, '_');
+  a.download = `${safeName || 'RENTORA_Belge'}.doc`;
+  a.click();
+  showToast('📝 Düzenlenebilir Word (.doc) belgesi indirildi!');
+}
+
 function openLegalDocumentPreview() {
   const docId = document.getElementById('docBuilderTypeSelect')?.value || 'konut_sozlesme';
   const propId = document.getElementById('docBuilderPropertySelect')?.value;
@@ -3445,13 +3744,29 @@ function openLegalDocumentPreview() {
     customFields[inp.getAttribute('data-dkey')] = inp.value;
   });
 
+  if (activeDocEditorType !== docId || workingDocClauses.length === 0) {
+    workingDocClauses = getEffectiveClausesForDocType(docId);
+    activeDocEditorType = docId;
+  }
+
+  const includeGuarantor = Boolean(document.getElementById('docIncludeGuarantorChk')?.checked);
+  const guarantorName = (document.getElementById('docGuarantorNameInput')?.value || '').trim();
+
   const ledgerSummary = buildPropertyLedgerSummary(prop);
-  const html = buildLegalDocumentHtml(docId, prop, tenant, state.owner, customFields, ledgerSummary);
+  const html = buildLegalDocumentHtml(
+    docId,
+    prop,
+    tenant,
+    state.owner,
+    customFields,
+    ledgerSummary,
+    workingDocClauses,
+    { includeGuarantor, guarantorName }
+  );
 
   document.getElementById('legalPreviewModalTitle').textContent = `${meta.code} — ${meta.title}`;
   document.getElementById('legalPrintableContainer').innerHTML = html;
 
-  // Save into archive linked to property & tenant
   const archiveEntry = {
     id: 'sdoc_' + Date.now(),
     docType: docId,
@@ -3463,21 +3778,25 @@ function openLegalDocumentPreview() {
     date: new Date().toLocaleDateString('tr-TR'),
     html
   };
+  currentPreviewArchiveDocId = archiveEntry.id;
   state.savedDocuments.unshift(archiveEntry);
   if (state.savedDocuments.length > 40) state.savedDocuments.pop();
   saveState();
   renderDocumentsTab();
 
-  // Bind WhatsApp button
+  enableLiveEditableSheetInPreview(true);
+
   const waBtn = document.getElementById('legalWhatsappShareBtn');
   if (waBtn) {
     waBtn.onclick = () => {
+      syncCurrentLiveSheetToArchive(false);
+      const sheetText = (document.querySelector('#legalPrintableContainer .legal-document-sheet')?.innerText || '').trim();
+      const shortBody = sheetText.length > 1800 ? sheetText.slice(0, 1800) + '...' : sheetText;
       const msg = `*${meta.title.toUpperCase()}*\n` +
         `Taşınmaz: ${prop?.name || '-'}\n` +
         `Kiracı: ${tenant?.name || prop?.tenantName || '-'}\n` +
-        `Tarih: ${archiveEntry.date}\n` +
-        `Aylık Kira: ${formatCurrency(prop?.rentAmount || 0)}\n\n` +
-        `RENTORA Gayrimenkul Yönetim Sistemi üzerinden oluşturulmuştur.`;
+        `Tarih: ${archiveEntry.date}\n\n` +
+        `${shortBody}`;
       openWhatsAppLink(tenant?.phone || prop?.tenantPhone, msg);
     };
   }
@@ -3488,9 +3807,38 @@ function openLegalDocumentPreview() {
 function reopenSavedDocument(sdocId) {
   const doc = (state.savedDocuments || []).find(d => d.id === sdocId);
   if (!doc) return;
+  currentPreviewArchiveDocId = doc.id;
   document.getElementById('legalPreviewModalTitle').textContent = doc.title;
   document.getElementById('legalPrintableContainer').innerHTML = doc.html;
+  enableLiveEditableSheetInPreview(true);
+  const waBtn = document.getElementById('legalWhatsappShareBtn');
+  if (waBtn) {
+    waBtn.onclick = () => {
+      syncCurrentLiveSheetToArchive(false);
+      const prop = state.properties.find(p => p.id === doc.propertyId);
+      const tenant = state.tenants.find(t => t.id === doc.tenantId) || state.tenants.find(t => t.propertyId === doc.propertyId);
+      const sheetText = (document.querySelector('#legalPrintableContainer .legal-document-sheet')?.innerText || '').trim();
+      const shortBody = sheetText.length > 1800 ? sheetText.slice(0, 1800) + '...' : sheetText;
+      const msg = `*${(doc.title || 'RESMİ BELGE').toUpperCase()}*\n` +
+        `Taşınmaz: ${doc.propertyName || prop?.name || '-'}\n` +
+        `Kiracı: ${doc.tenantName || tenant?.name || '-'}\n` +
+        `Tarih: ${doc.date || new Date().toLocaleDateString('tr-TR')}\n\n` +
+        `${shortBody}`;
+      openWhatsAppLink(tenant?.phone || prop?.tenantPhone || '', msg);
+    };
+  }
   openModal('legalPreviewModal');
+}
+
+function deleteSavedDocument(sdocId) {
+  const doc = (state.savedDocuments || []).find(d => d.id === sdocId);
+  if (!doc) return;
+  if (!confirm(`"${doc.title}" (${doc.propertyName}) arşiv kaydını silmek istiyor musunuz?`)) return;
+  state.savedDocuments = (state.savedDocuments || []).filter(d => d.id !== sdocId);
+  if (currentPreviewArchiveDocId === sdocId) currentPreviewArchiveDocId = '';
+  saveState();
+  renderDocumentsTab();
+  showToast('🗑️ Belge arşivden silindi');
 }
 
 // ==================== TAB 5: YÖNETİM (ASİSTAN, TÜFE, GELİR-GİDER, TAKVİM, 9 RAPOR) ====================
@@ -3807,7 +4155,23 @@ function applyCalculatedRentToProperty() {
 function createIncreaseDocumentFromCalc() {
   const propId = document.getElementById('calcPropertySelect')?.value;
   if (!propId) { showToast('Önce gayrimenkul seçin'); return; }
-  quickOpenLegalDoc('kira_artis_bildirimi', propId);
+  const { rate, newRent } = getCalculatedRentValues();
+  const effIso = document.getElementById('calcEffectiveDate')?.value || '';
+  switchTab('documents');
+  switchSubManagement('docs_hub');
+  const typeSel = document.getElementById('docBuilderTypeSelect');
+  const propSel = document.getElementById('docBuilderPropertySelect');
+  if (typeSel) typeSel.value = 'kira_artis_bildirimi';
+  if (propSel) propSel.value = propId;
+  syncDocBuilderTenants();
+  renderDocCustomFields(true);
+  const rateField = document.querySelector('.doc-custom-input[data-dkey="appliedRate"]');
+  const newRentField = document.querySelector('.doc-custom-input[data-dkey="newRentValue"]');
+  const effField = document.querySelector('.doc-custom-input[data-dkey="effectiveDate"]');
+  if (rateField && rate) rateField.value = String(rate);
+  if (newRentField && newRent) newRentField.value = formatCurrency(newRent);
+  if (effField && effIso) effField.value = formatDateTR(effIso);
+  openLegalDocumentPreview();
 }
 
 function sendRentIncreaseWhatsApp() {
@@ -5040,6 +5404,8 @@ function printCurrentReportPdf() {
   `;
   document.getElementById('legalPreviewModalTitle').textContent = title;
   document.getElementById('legalPrintableContainer').innerHTML = tableHtml;
+  currentPreviewArchiveDocId = '';
+  enableLiveEditableSheetInPreview(false);
   const waBtn = document.getElementById('legalWhatsappShareBtn');
   if (waBtn) {
     waBtn.onclick = () => {
@@ -7317,6 +7683,11 @@ async function openMediaVaultViewer(key, title = 'Kayıtlı Belge / Dekont Görs
     return;
   }
   const isPdf = item.mimeType === 'application/pdf' || String(item.dataUrl).startsWith('data:application/pdf');
+  currentPreviewArchiveDocId = '';
+  const tb = document.getElementById('legalLiveEditToolbar');
+  if (tb) tb.style.display = 'none';
+  const wordBtn = document.getElementById('legalWordDownloadBtn');
+  if (wordBtn) wordBtn.style.display = 'none';
   document.getElementById('legalPreviewModalTitle').textContent = title;
   document.getElementById('legalPrintableContainer').innerHTML = isPdf
     ? `<div style="text-align:center; padding:12px;">
@@ -7447,6 +7818,7 @@ function buildCompleteBackupPayloadObject(includeLargeMedia = true, mediaVaultMa
     expenses: state.expenses || [],
     increaseHistory: state.increaseHistory || [],
     savedDocuments: docsList,
+    customDocTemplates: state.customDocTemplates || {},
     activeMember: getActiveMemberSession()
   };
 
@@ -7653,7 +8025,8 @@ async function applyRestoredParsedPayload(parsed) {
     paymentAuditLog: parsed.paymentAuditLog || [],
     expenses: parsed.expenses || [],
     increaseHistory: parsed.increaseHistory || [],
-    savedDocuments: parsed.savedDocuments || state.savedDocuments || []
+    savedDocuments: parsed.savedDocuments || state.savedDocuments || [],
+    customDocTemplates: parsed.customDocTemplates || state.customDocTemplates || {}
   });
 
   if (parsed.mediaVault && typeof parsed.mediaVault === 'object') {
