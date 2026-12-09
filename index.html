@@ -729,12 +729,12 @@
                   <p>Verileriniz silinmeden GitHub üzerinden en son RENTORA sürümünü denetler</p>
                 </div>
               </div>
-              <span class="status-pill pill-paid" id="currentAppVersionBadge">v1.3.9</span>
+              <span class="status-pill pill-paid" id="currentAppVersionBadge">v1.4.0</span>
             </div>
 
             <div id="inAppUpdateStatusBox" class="compact-row" style="margin-bottom:10px;">
               <div>
-                <strong style="font-size:0.84rem; display:block;" id="updateCheckTitle">Güncel Sürüm Kullanılıyor (v1.3.9)</strong>
+                <strong style="font-size:0.84rem; display:block;" id="updateCheckTitle">Güncel Sürüm Kullanılıyor (v1.4.0)</strong>
                 <span style="font-size:0.73rem; color:var(--text-muted);" id="updateCheckDesc">Son denetim: Bugün • Tüm gayrimenkul ve tahsilat verileriniz güvende.</span>
               </div>
               <button type="button" class="btn-primary-sm" onclick="checkAndApplyInAppUpdate()">
@@ -785,8 +785,53 @@
 
               <div id="docBuilderCustomFields" class="form-grid"></div>
 
+              <!-- Interactive Clause & Special Terms Editor for All 14 Documents -->
+              <details class="clean-details-accordion" id="docClausesEditorAccordion" open>
+                <summary>
+                  <span><i class="ph-bold ph-list-numbers"></i> 4. Sözleşme & Belge Maddelerini Özelleştir (<span id="docClausesCountBadge">8</span> Madde — Ekle / Değiştir / Sil)</span>
+                </summary>
+                <div class="clean-details-body">
+                  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                    <span style="font-size:0.73rem; color:var(--text-muted);" id="docTemplateSavedBadge">
+                      💡 Her maddeyi aşağıdan değiştirebilir, silebilir, yeni özel şart ekleyebilir veya kendi şablonunuz olarak kaydedebilirsiniz.
+                    </span>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                      <button type="button" class="btn-primary-sm" onclick="addCustomDocClause('')">
+                        <i class="ph-bold ph-plus"></i> Yeni Madde Ekle
+                      </button>
+                      <button type="button" class="btn-outline-sm" onclick="saveCurrentDocTemplateAsDefault()" title="Yaptığınız madde değişikliklerini bu belge türü için kalıcı varsayılan şablon olarak kaydeder">
+                        <i class="ph-bold ph-floppy-disk"></i> Şablonum Olarak Kaydet
+                      </button>
+                      <button type="button" class="btn-outline-sm" onclick="resetCurrentDocTemplateToDefault()" title="Varsayılan TBK maddelerine geri döndür">
+                        <i class="ph-bold ph-arrow-counter-clockwise"></i> Sıfırla
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- 1-Tap Common Landlord Clause Presets -->
+                  <div class="quick-rate-pills" style="margin:2px 0;">
+                    <span style="font-size:0.7rem; font-weight:700; color:var(--text-muted);">Hızlı Özel Madde Ekle:</span>
+                    <button type="button" class="rate-pill" onclick="addPresetDocClause('boya')">🎨 Boyalı Teslim Şartı</button>
+                    <button type="button" class="rate-pill" onclick="addPresetDocClause('kefil')">✍️ Müteselsil Kefil Maddesi</button>
+                    <button type="button" class="rate-pill" onclick="addPresetDocClause('aidat')">🏢 Aidat & Demirbaş Gideri</button>
+                    <button type="button" class="rate-pill" onclick="addPresetDocClause('evcil')">🐾 Bina Kuralları & Evcil Hayvan</button>
+                    <button type="button" class="rate-pill" onclick="addPresetDocClause('gosterim')">🔑 Tahliye Öncesi Gösterim</button>
+                  </div>
+
+                  <div id="docClausesListContainer" class="doc-clauses-editor-list"></div>
+
+                  <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding-top:6px; border-top:1px dashed var(--border-color);">
+                    <label class="checkbox-label" style="font-size:0.75rem; font-weight:700; display:flex; align-items:center; gap:6px; cursor:pointer;">
+                      <input type="checkbox" id="docIncludeGuarantorChk" onchange="onToggleDocGuarantorChk()" />
+                      <span>✍️ İmza Bölümüne "Müteselsil Kefil" İmza Kutusu Ekle</span>
+                    </label>
+                    <input type="text" id="docGuarantorNameInput" class="form-control" style="max-width:260px; height:32px; font-size:0.75rem; display:none;" placeholder="Kefil Ad Soyad / T.C. (İsteğe Bağlı)" />
+                  </div>
+                </div>
+              </details>
+
               <button type="button" class="btn-primary-full" onclick="openLegalDocumentPreview()">
-                <i class="ph-bold ph-file-pdf"></i> Belgeyi Önizle ve PDF Oluştur
+                <i class="ph-bold ph-pencil-simple-line"></i> Belgeyi Oluştur, Üzerinde Düzenle & PDF / Word Al
               </button>
             </div>
           </div>
@@ -1560,7 +1605,7 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL 7: HUKUKİ BELGE & RAPOR PDF ÖNİZLEME ==================== -->
+  <!-- ==================== MODAL 7: HUKUKİ BELGE & RAPOR CANLI DÜZENLEME + PDF/WORD ÖNİZLEME ==================== -->
   <div class="modal-backdrop" id="legalPreviewModal">
     <div class="modal-sheet modal-sheet-lg">
       <div class="modal-header no-print">
@@ -1568,14 +1613,37 @@
         <button class="modal-close" onclick="closeModal('legalPreviewModal')"><i class="ph-bold ph-x"></i></button>
       </div>
       <div class="modal-body">
+        <!-- Live On-Paper Word-Style Editing Toolbar (Hidden automatically when printing PDF) -->
+        <div id="legalLiveEditToolbar" class="live-edit-toolbar no-print">
+          <div class="let-info">
+            <i class="ph-fill ph-pencil-circle" style="color:#00a878; font-size:1.15rem;"></i>
+            <span><strong>Canlı Düzenleme Açık:</strong> Aşağıdaki A4 kağıdın üzerindeki <u>herhangi bir başlığa, tabloya veya kira maddesine</u> tıklayıp doğrudan yazabilir, silebilir veya değiştirebilirsiniz.</span>
+          </div>
+          <div class="let-actions">
+            <button type="button" class="btn-outline-sm" onclick="insertClauseIntoLivePreview()">
+              <i class="ph-bold ph-plus"></i> Kağıda Madde Ekle
+            </button>
+            <button type="button" class="btn-outline-sm" onclick="insertGuarantorIntoLivePreview()">
+              <i class="ph-bold ph-signature"></i> Kefil İmzası Ekle
+            </button>
+            <button type="button" class="btn-primary-sm" onclick="saveLiveEditedLegalDocument()">
+              <i class="ph-bold ph-floppy-disk"></i> Değişiklikleri Kaydet
+            </button>
+          </div>
+        </div>
+
         <div id="legalPrintableContainer" class="legal-printable-wrapper"></div>
+
         <div class="receipt-actions no-print">
-          <div class="form-row-2">
-            <button type="button" class="btn-primary-full" onclick="window.print()">
+          <div class="form-row-3">
+            <button type="button" class="btn-primary-full" onclick="printCurrentLegalPreview()">
               <i class="ph-bold ph-printer"></i> PDF İndir / Yazdır
             </button>
+            <button type="button" class="btn-outline-full" id="legalWordDownloadBtn" onclick="downloadLegalPreviewAsWord()">
+              <i class="ph-bold ph-file-doc"></i> Word (.doc) İndir
+            </button>
             <button type="button" class="btn-whatsapp-full" id="legalWhatsappShareBtn">
-              <i class="ph-fill ph-whatsapp-logo"></i> WhatsApp ile Gönder
+              <i class="ph-fill ph-whatsapp-logo"></i> WhatsApp Gönder
             </button>
           </div>
         </div>
