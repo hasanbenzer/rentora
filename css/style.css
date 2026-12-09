@@ -4470,6 +4470,127 @@ html, body {
   }
 }
 
+/* v1.4.0 — Customizable Lease Clauses Editor & Live Editable A4 Sheet */
+.doc-clauses-editor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.doc-clause-edit-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: rgba(148, 163, 184, 0.06);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.doc-clause-num {
+  min-width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 0.74rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.doc-clause-textarea {
+  flex: 1;
+  min-height: 54px;
+  font-size: 0.76rem;
+  line-height: 1.42;
+  resize: vertical;
+  padding: 6px 9px !important;
+}
+
+.doc-clause-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.doc-clause-ctrl-btn {
+  width: 28px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 0.78rem;
+}
+
+.doc-clause-ctrl-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.doc-clause-ctrl-btn.danger:hover {
+  border-color: #e11d48;
+  color: #e11d48;
+  background: rgba(225, 29, 72, 0.08);
+}
+
+.live-edit-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: rgba(0, 168, 120, 0.09);
+  border: 1px solid rgba(0, 168, 120, 0.3);
+  border-radius: 10px;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.live-edit-toolbar .let-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.75rem;
+  color: var(--text-main);
+  flex: 1;
+  min-width: 220px;
+}
+
+.live-edit-toolbar .let-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.legal-document-sheet[contenteditable="true"] {
+  outline: 2px dashed rgba(0, 168, 120, 0.35);
+  outline-offset: 2px;
+  cursor: text;
+}
+
+.legal-document-sheet[contenteditable="true"]:focus {
+  outline: 2px solid #00a878;
+}
+
+@media print {
+  .legal-document-sheet[contenteditable="true"] {
+    outline: none !important;
+  }
+}
+
+
 
 
 
